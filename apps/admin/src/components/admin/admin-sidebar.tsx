@@ -1,4 +1,4 @@
-// The Admin app's navigation sidebar: one link per admin page, such as users, teams and guests. The
+// The Admin app's navigation sidebar: one link per admin page, such as users, teams, guests and the security log. The
 // owner also sees the pages only the owner may open, such as server settings and guest access, and the waitlist
 // while it is on. The root route renders it inside the app shell for every signed-in admin.
 
@@ -7,6 +7,7 @@ import {
     Building2,
     ClipboardList,
     KeyRound,
+    ScrollText,
     Settings,
     UserPlus,
     UserRoundCheck,
@@ -71,6 +72,12 @@ export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabl
                     icon={<UserRoundCheck className="h-4 w-4" />}
                     label="Guests"
                     to="/guests"
+                    condensed={condensed}
+                />
+                <SidebarItem
+                    icon={<ScrollText className="h-4 w-4" />}
+                    label="Security log"
+                    to="/security-log"
                     condensed={condensed}
                 />
             </SidebarSection>

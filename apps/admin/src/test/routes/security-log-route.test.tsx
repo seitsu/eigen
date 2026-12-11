@@ -1,0 +1,250 @@
+// The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. A tab
+// reads the day again for its kind, a row opens its line beside the list with its local and UTC time and the line as
+// written, and another tab or day closes it. Next day stops at today, and a day that is no date opens today. An empty
+// day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so.
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import type { Reference } from '@workspace/lib/types/owner';
+import { parseReference, referenceKind } from '@workspace/lib/types/owner';
+import type { SecurityLogDay, SecurityLogKind, SecurityLogLine } from '@workspace/lib/types/security-log';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+
+// A desktop window, where the list and the detail sit side by side.
+const window = installHappyDom();
+window.happyDOM.setViewport({ width: 1440, height: 900 });
+// happy-dom lays nothing out, so the list's virtualizer would see a scroller 0 px tall and draw no row. Every happy-dom
+// window shares one HTMLElement class, so afterAll puts the getter back.
+const elementPrototype = window.HTMLElement.prototype;
+const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
+Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 900 });
+
+function ref(value: string): Reference {
+    const parsed = parseReference(value);
+    if (!parsed) throw new Error(`${value} is not a reference`);
+    return parsed.ref;
+}
+
+const ME = 'u1'.padEnd(32, '0');
+const ADA = ref('a'.repeat(32));
+const BOB = ref('b'.repeat(32));
+const NAMES: Record<string, string> = { [ADA]: 'Ada Admin', [BOB]: 'Bob Member' };
+const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
+const DAY = '2032-01-02';
+const LINES: SecurityLogLine[] = [
+    {
+        at: new Date('2032-01-02T08:00:00Z'),
+        kind: 'sign-in',
+        via: 'web',
+        method: 'password',
+        outcome: 'failed',
+        reason: 'INVALID_EMAIL_OR_PASSWORD',
+        who: BOB,
+        ip: '192.0.2.9',
+        browser: 'Firefox',
+    },
+    { at: new Date('2032-01-02T09:30:00Z'), kind: 'admin', by: ADA, action: 'user.password-reset', target: BOB },
+];
+const answer = (patch: Partial<SecurityLogDay> = {}): SecurityLogDay => ({
+    day: DAY,
+    lines: LINES,
+    skipped: 0,
+    matched: LINES.length,
+    failingSinceAt: null,
+    ...patch,
+});
+
+// What the page asked for, and what the next read answers.
+const reads: [string, SecurityLogKind | undefined][] = [];
+let read: { data?: SecurityLogDay; isLoading: boolean; isError: boolean } = {
+    data: answer(),
+    isLoading: false,
+    isError: false,
+};
+
+// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+const realAdmin = { ...(await import('@workspace/lib/admin')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+const realSettings = { ...(await import('@workspace/lib/settings')) };
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useAuth: () => session,
+    authClient: { organization: { setActive: async () => {} } },
+}));
+mock.module('@workspace/lib/admin', () => ({
+    ...realAdmin,
+    useSetupStatus: () => ({ data: { setupRequired: false }, isLoading: false, error: null }),
+    useOrgRole: () => ({ data: 'admin', isLoading: false, error: null, refetch: async () => {} }),
+    useIsOrgOwner: () => false,
+}));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => ({ data: { orgId: 'o1', waitlistEnabled: false }, isLoading: false }),
+    // referenceKind throws on a value that is no reference, as the real hook does.
+    usePeople: (refs: readonly Reference[]) =>
+        Object.fromEntries(
+            refs.map((r) => [r, { displayName: NAMES[r], kind: referenceKind(r), resolvedEmail: '', avatarSrc: '' }]),
+        ),
+}));
+mock.module('@workspace/lib/settings', () => ({
+    ...realSettings,
+    useSecurityLogDay: (day: string, kind: SecurityLogKind | undefined) => {
+        reads.push([day, kind]);
+        return read;
+    },
+    useServerSettings: () => ({ data: { security: { logDays: 30 } } }),
+}));
+afterAll(() => {
+    mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('@workspace/lib/admin', () => realAdmin);
+    mock.module('@workspace/lib/public', () => realPublic);
+    mock.module('@workspace/lib/settings', () => realSettings);
+    if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
+});
+
+const { act, createElement } = await import('react');
+const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { routeTree } = await import('../../routeTree.gen');
+
+const auth = {
+    isAuthenticated: true,
+    isLoading: false,
+    user: { ...session.user, emailVerified: true, createdAt: new Date(), updatedAt: new Date() },
+    login: async () => ({ success: true }),
+    logout: async () => {},
+};
+
+let unmount = async () => {};
+afterEach(() => unmount());
+beforeEach(() => {
+    reads.length = 0;
+    read = { data: answer(), isLoading: false, isError: false };
+});
+
+async function open(url: string) {
+    const history = createMemoryHistory({ initialEntries: [url] });
+    const router = createRouter({ routeTree, history, context: { auth } });
+    await router.load();
+    const rendered = await renderInDocument(createElement(RouterProvider, { router }));
+    unmount = rendered.unmount;
+    return { search: () => router.state.location.search };
+}
+
+const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
+const dispatch = async (element: Element | null | undefined, type: 'click' | 'mousedown') => {
+    if (!element) throw new Error(`nothing to ${type}`);
+    await act(async () => {
+        element.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
+    });
+    await settle();
+};
+const text = () => document.body.textContent ?? '';
+const detailColumn = () => document.querySelector('[data-slot="detail-column"]');
+const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const tab = (label: string) => [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label);
+const row = (words: string) =>
+    [...document.querySelectorAll('[data-index] > div')].find((r) => r.textContent?.includes(words));
+const utcToday = () => new Date().toISOString().slice(0, 10);
+
+test('a day shows its lines newest first, each naming who acted, what happened and when in UTC', async () => {
+    await open(`/security-log?day=${DAY}`);
+    expect(reads.at(-1)).toEqual([DAY, undefined]);
+    const rows = [...document.querySelectorAll('[data-index] > div')].map((r) => r.textContent);
+    expect(rows[0]).toContain('Ada Admin');
+    expect(rows[0]).toContain('Reset the password of Bob Member');
+    expect(rows[1]).toContain('Bob Member');
+    expect(rows[1]).toContain('Sign-in with a password failed');
+    expect(rows[1]).toContain('192.0.2.9');
+    expect(rows[1]).toContain('Failed');
+    expect(rows[0]).toContain('09:30');
+    expect(text()).toContain('Fri, 2 Jan 2032 (UTC)');
+});
+
+test('a line whose people are no references still shows', async () => {
+    const odd: SecurityLogLine = JSON.parse(
+        JSON.stringify({ ...LINES[1], by: 'sync', target: 'not a reference' }),
+        (key, value) => (key === 'at' ? new Date(value) : value),
+    );
+    read = { data: answer({ lines: [odd] }), isLoading: false, isError: false };
+    await open(`/security-log?day=${DAY}`);
+    expect(row('Reset the password')?.textContent).toContain('Reset the password of …');
+});
+
+test('a tab reads the day again for its kind', async () => {
+    const page = await open(`/security-log?day=${DAY}`);
+    await dispatch(tab('Admin'), 'mousedown');
+    expect(page.search()).toEqual({ day: DAY, kind: 'admin' });
+    expect(reads.at(-1)).toEqual([DAY, 'admin']);
+});
+
+test('a row opens its line beside the list with its local and UTC time and the line as written', async () => {
+    const page = await open(`/security-log?day=${DAY}`);
+    await dispatch(row('Reset the password'), 'click');
+    expect(page.search()).toEqual({ day: DAY, line: 1 });
+    const detail = detailColumn()?.textContent ?? '';
+    expect(detail).toContain('Reset the password of Bob Member');
+    expect(detail).toContain('Ada Admin');
+    expect(detail).toContain('2 Jan 2032 at 09:30 UTC');
+    expect(detail).toContain('"action": "user.password-reset"');
+});
+
+test('another tab or another day closes the open line', async () => {
+    const page = await open(`/security-log?day=${DAY}&line=1`);
+    expect(detailColumn()).not.toBeNull();
+    await dispatch(tab('Sign-ins'), 'mousedown');
+    expect(page.search()).toEqual({ day: DAY, kind: 'sign-in' });
+    await unmount();
+
+    const again = await open(`/security-log?day=${DAY}&line=1`);
+    await dispatch(button('Previous day'), 'click');
+    expect(again.search()).toEqual({ day: '2032-01-01' });
+    expect(detailColumn()).toBeNull();
+});
+
+test('without a day the page shows today, whose Next day is off', async () => {
+    await open('/security-log');
+    expect(reads.at(-1)).toEqual([utcToday(), undefined]);
+    expect(button('Next day')?.disabled).toBe(true);
+    expect(button('Previous day')?.disabled).toBe(false);
+});
+
+test('a day that is no date on the calendar shows today', async () => {
+    for (const day of ['2032-13-45', '2026-02-30']) {
+        await open(`/security-log?day=${day}`);
+        expect(reads.at(-1)).toEqual([utcToday(), undefined]);
+        await unmount();
+    }
+});
+
+test('Previous day is off on the oldest day the log keeps', async () => {
+    const oldest = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await open(`/security-log?day=${oldest}`);
+    expect(button('Previous day')?.disabled).toBe(true);
+    expect(text()).toContain('kept 30 days');
+});
+
+test('an empty day and an empty kind say so', async () => {
+    read = { data: answer({ lines: [] }), isLoading: false, isError: false };
+    await open(`/security-log?day=${DAY}`);
+    expect(text()).toContain('Nothing was logged on this day.');
+    await dispatch(tab('Own changes'), 'mousedown');
+    expect(text()).toContain('Nothing of this kind was logged on this day.');
+});
+
+test('a failed read shows the error state', async () => {
+    read = { isLoading: false, isError: true };
+    await open(`/security-log?day=${DAY}`);
+    expect(text()).toContain('Encountering the null vector');
+});
+
+test('a cut day, lines that could not be read and a log the server cannot write are said above the list', async () => {
+    read = {
+        data: answer({ matched: 12345, skipped: 2, failingSinceAt: new Date('2032-01-02T07:00:00Z') }),
+        isLoading: false,
+        isError: false,
+    };
+    await open(`/security-log?day=${DAY}`);
+    expect(text()).toContain('12,345 lines match on this day, so only the last 2 are shown.');
+    expect(text()).toContain('2 lines could not be read and are left out.');
+    expect(text()).toContain("Eigen hasn't been able to write to the security log since");
+});

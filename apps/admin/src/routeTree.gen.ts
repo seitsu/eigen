@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthOwnerRouteImport } from './routes/_auth._owner'
 import { Route as AuthGuestsRouteImport } from './routes/_auth.guests'
 import { Route as AuthMembersRouteImport } from './routes/_auth.members'
+import { Route as AuthSecurityLogRouteImport } from './routes/_auth.security-log'
 import { Route as AuthTeamsRouteImport } from './routes/_auth.teams'
 import { Route as AuthUsersRouteImport } from './routes/_auth.users'
 import { Route as AuthOwnerGuestSettingsRouteImport } from './routes/_auth._owner.guest-settings'
@@ -49,6 +50,11 @@ const AuthGuestsRoute = AuthGuestsRouteImport.update({
 const AuthMembersRoute = AuthMembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthSecurityLogRoute = AuthSecurityLogRouteImport.update({
+  id: '/security-log',
+  path: '/security-log',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthTeamsRoute = AuthTeamsRouteImport.update({
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/guests': typeof AuthGuestsRoute
   '/members': typeof AuthMembersRoute
+  '/security-log': typeof AuthSecurityLogRoute
   '/teams': typeof AuthTeamsRoute
   '/users': typeof AuthUsersRoute
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/guests': typeof AuthGuestsRoute
   '/members': typeof AuthMembersRoute
+  '/security-log': typeof AuthSecurityLogRoute
   '/teams': typeof AuthTeamsRoute
   '/users': typeof AuthUsersRoute
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/_auth/_owner': typeof AuthOwnerRouteWithChildren
   '/_auth/guests': typeof AuthGuestsRoute
   '/_auth/members': typeof AuthMembersRoute
+  '/_auth/security-log': typeof AuthSecurityLogRoute
   '/_auth/teams': typeof AuthTeamsRoute
   '/_auth/users': typeof AuthUsersRoute
   '/_auth/_owner/guest-settings': typeof AuthOwnerGuestSettingsRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/guests'
     | '/members'
+    | '/security-log'
     | '/teams'
     | '/users'
     | '/guest-settings'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/guests'
     | '/members'
+    | '/security-log'
     | '/teams'
     | '/users'
     | '/guest-settings'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/_auth/_owner'
     | '/_auth/guests'
     | '/_auth/members'
+    | '/_auth/security-log'
     | '/_auth/teams'
     | '/_auth/users'
     | '/_auth/_owner/guest-settings'
@@ -221,6 +233,13 @@ declare module '@tanstack/react-router' {
       path: '/members'
       fullPath: '/members'
       preLoaderRoute: typeof AuthMembersRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/security-log': {
+      id: '/_auth/security-log'
+      path: '/security-log'
+      fullPath: '/security-log'
+      preLoaderRoute: typeof AuthSecurityLogRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/teams': {
@@ -299,6 +318,7 @@ interface AuthRouteChildren {
   AuthOwnerRoute: typeof AuthOwnerRouteWithChildren
   AuthGuestsRoute: typeof AuthGuestsRoute
   AuthMembersRoute: typeof AuthMembersRoute
+  AuthSecurityLogRoute: typeof AuthSecurityLogRoute
   AuthTeamsRoute: typeof AuthTeamsRoute
   AuthUsersRoute: typeof AuthUsersRoute
 }
@@ -307,6 +327,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthOwnerRoute: AuthOwnerRouteWithChildren,
   AuthGuestsRoute: AuthGuestsRoute,
   AuthMembersRoute: AuthMembersRoute,
+  AuthSecurityLogRoute: AuthSecurityLogRoute,
   AuthTeamsRoute: AuthTeamsRoute,
   AuthUsersRoute: AuthUsersRoute,
 }

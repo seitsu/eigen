@@ -8,6 +8,7 @@ import {
     ACCOUNT_SIGN_INS_PER_DAY,
     FIELD_MAX,
     OWN_CHANGES_PER_DAY,
+    readSecurityLogDay,
     sweepSecurityLog,
     UNKNOWN_ADDRESS_FAILURES_PER_DAY,
     writeSecurityLog,
@@ -289,6 +290,31 @@ describe('the security log', () => {
             rmSync(folder);
             renameSync(aside, folder);
         }
+    });
+
+    test('a failed write marks the log as failing since then, and the next good write clears it', async () => {
+        setSystemTime(new Date('2031-01-25T11:00:00Z'));
+        writeSecurityLog(failedProtocol());
+        expect((await readSecurityLogDay('2031-01-25')).failingSinceAt).toBeNull();
+        const folder = getServerDataPath(SERVER_FILES.securityLog);
+        const aside = `${folder}.aside-${crypto.randomUUID()}`;
+        mkdirSync(folder, { recursive: true });
+        renameSync(folder, aside);
+        writeFileSync(folder, 'not a folder');
+        const reported = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            setSystemTime(new Date('2031-01-25T12:00:00Z'));
+            writeSecurityLog(failedProtocol());
+            setSystemTime(new Date('2031-01-25T12:05:00Z'));
+            writeSecurityLog(failedProtocol());
+            expect((await readSecurityLogDay('2031-01-25')).failingSinceAt).toEqual(new Date('2031-01-25T12:00:00Z'));
+        } finally {
+            reported.mockRestore();
+            rmSync(folder);
+            renameSync(aside, folder);
+        }
+        writeSecurityLog(failedProtocol());
+        expect((await readSecurityLogDay('2031-01-25')).failingSinceAt).toBeNull();
     });
 
     test('makes the folder 0700 and a day file 0600', () => {

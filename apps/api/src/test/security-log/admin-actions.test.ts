@@ -66,6 +66,10 @@ const HARDENED = { ok: true, message: 'hardened', applied: { versioning: true, l
 // What the route lists hold that a person cannot reach as an action: better-auth's mount under every router.
 const MOUNTED = new Set(betterAuth.routes.map((route) => `${route.method} ${route.path}`));
 
+// The reads that are logged: a home archive's download hands one admin a whole home, and the security log's own read
+// says who looked.
+const LOGGED_READS = new Set(['GET /admin/backup/artifacts/:name', 'GET /settings/security-log/:day']);
+
 // Every route that changes something, or hands out a whole home, and is not logged, with why.
 const NOT_LOGGED: Record<string, string> = {
     'POST /settings/mail/test': 'sends a test mail to the owner and changes nothing',
@@ -166,6 +170,12 @@ describe('the security log of admin actions', () => {
         'PUT /settings/server': async () => {
             const res = await as('PUT', '/settings/server', { guests: { inactivityDays: 77 } });
             return { res, line: { action: 'settings.changed', changed: { 'guests.inactivityDays': 77 } } };
+        },
+        'GET /settings/security-log/:day': async () => {
+            // A kept day no other test reads, since a reader's second read of a day writes nothing.
+            const day = new Date(Date.now() - 61 * 86_400_000).toISOString().slice(0, 10);
+            const res = await as('GET', `/settings/security-log/${day}`);
+            return { res, line: { action: 'security-log.read', day } };
         },
         'PUT /settings/organization': async () => {
             const from = getOrgName();
@@ -480,9 +490,7 @@ describe('the security log of admin actions', () => {
         ];
         const changing = routers
             .flatMap((router) => router.routes.map((route) => `${route.method} ${route.path}`))
-            .filter(
-                (key) => !MOUNTED.has(key) && (!key.startsWith('GET ') || key === 'GET /admin/backup/artifacts/:name'),
-            );
+            .filter((key) => !MOUNTED.has(key) && (!key.startsWith('GET ') || LOGGED_READS.has(key)));
         const unsorted = changing.filter(
             (key) => !(key in LOGGED) && !(key in LOGGED_ELSEWHERE) && !(key in NOT_LOGGED),
         );

@@ -122,7 +122,7 @@ The question also says whether the backup holds `.env.production`, the key that 
 
 A user or team that failed during the backup is not in it, and the question names them. After a restore, their data is in `data.pre-restore-<date>-<time>` only. One with warnings is in it, without the files the warning named, and the question names it with its first warning.
 
-The security log comes back as the backup holds it. The log of the days since the backup is in `data.pre-restore-<date>-<time>/server/security-log/`. Every backup holds the 90 days of log before it, so the log lives as long as your backups do. After a restore, Eigen deletes the days older than 90 again.
+The security log comes back as the backup holds it. The log of the days since the backup is in `data.pre-restore-<date>-<time>/server/security-log/`. Every backup holds the days of log before it, 90 unless the owner changed it in Settings, so the log lives as long as your backups do. After a restore, Eigen deletes the days older than the backup's setting again.
 
 Everyone is signed in as they were when the backup was made. Every open browser tab reloads once. After a restore, everything in the Trash stays there for the full **Trash retention (days)** period, counted from the restore. `--yes` skips the question, for scripts.
 

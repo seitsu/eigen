@@ -6,7 +6,7 @@ category: Basics
 tags: [admin, setup, getting-started, configuration]
 related: [admin/manage-members, admin/server-settings]
 order: 10
-updated: 2026-12-06
+updated: 2026-12-11
 ---
 
 The setup wizard creates your admin account and gets the server ready for everyone else. It opens from the setup link that `./eigen setup` prints when it finishes. This page walks you through what to expect.
@@ -48,11 +48,12 @@ Once you are signed in with your admin account, Eigen opens the admin panel at [
 - **Users**: view and manage all user accounts, add new users, and change roles.
 - **Teams**: create groups of members to share content with whole teams at once.
 - **Guests**: see external guest accounts that have been granted access to specific files.
+- **Security log**: see who signed in, who failed to, and what changed about accounts, one day at a time. See [Read the security log](/support/admin/security-log).
 - A user's or team's detail pane includes a **Backup** section. On the owner's account, only the owner sees it. See [Back up a user or team](/support/admin/back-up-home).
 
 As the server owner, you also see:
 
-- **Settings**: rename the organization, check on the server, set the sender of Eigen's emails and send a test mail, and configure storage quotas, default storage type for new users, and email notifications.
+- **Settings**: rename the organization, check on the server, set the sender of Eigen's emails and send a test mail, and configure storage quotas, default storage type for new users, how long the security log is kept, and email notifications.
 - **Onboarding**: control the waitlist, the invite email, and the welcome email sent to new users.
 - **Guest access**: control whether guests can sign in without a prior share, and how long inactive guest accounts are kept.
 - **Single sign-on**: add your organization's login system for a domain and verify the domain. See [Set up single sign-on](/support/admin/single-sign-on).

@@ -1,8 +1,8 @@
 # Security log
 
-> **TLDR:** The security log records who signed in, who failed to, what people changed about their own way in, and what admins and `./eigen` changed, so the owner can find and look into misuse of an account later. It is one JSON-lines file per UTC day in `data/server/security-log/`, kept 90 days. The writer is `apps/api/src/lib/security-log/`, the better-auth side `apps/api/src/lib/auth/security-log-hooks.ts`.
+> **TLDR:** The security log records who signed in, who failed to, what people changed about their own way in, and what admins and `./eigen` changed, so the owner and admins can find and look into misuse of an account later. It is one JSON-lines file per UTC day in `data/server/security-log/`, kept 90 days unless the owner sets another number, and Admin's Security log page reads one day at a time. The writer and reader are `apps/api/src/lib/security-log/`, the better-auth side `apps/api/src/lib/auth/security-log-hooks.ts`.
 
-Every line is one JSON object: when (`at`), what (`kind`, and `outcome`, `change` or `action`), who, and for a sign-in or an own change where it came from (the client IP and the browser's User-Agent). The shape is `SecurityLogEvent` in `packages/lib/src/types/security-log.ts`. The files are the only record: there is no database, no route reads them, and nothing alerts on them, by the owner's ruling. An operator reads them with `sudo tail` on the server.
+Every line is one JSON object: when (`at`), what (`kind`, and `outcome`, `change` or `action`), who, and for a sign-in or an own change where it came from (the client IP and the browser's User-Agent). The shape is `SecurityLogEvent` in `packages/lib/src/types/security-log.ts`. The files are the only record: there is no database and nothing alerts on them, by the owner's ruling. Admins read a day through `GET /settings/security-log/:day` ([§ Admins read one day at a time](#admins-read-one-day-at-a-time)), and an operator with `sudo tail` on the server.
 
 Four kinds of line matter. A `sign-in` is a web sign-in with its outcome, or a refused mail or DAV sign-in. An `own-change` is a signed-in person's change to their password, 2FA or app passwords. An `admin` line is an action of an admin, the owner, `./eigen` (`by: 'cli'`) or the setup link's holder (`by: 'setup'`). A `cap-reached` line says a day's counter is full; a `started` line marks each boot.
 
@@ -36,9 +36,9 @@ So a flood of one kind never hides another kind for the same account: a run of w
 
 The slot after the last of a counter writes one `cap-reached` line that names the account (`who`) or the provider (`provider`) and what it counted (`counted`), so the flood itself is on record; then nothing more of that counter until the next UTC day. A valid account therefore cannot fill the disk: a day's file is bounded by the accounts and providers times their counters times a cut line.
 
-The counts are one map in the API process, cleared at UTC midnight. Its keys are accounts, a bounded set, times their counters, plus the shared ones and one per configured provider, so it stays as small as the server's accounts.
+The counts are one map in the API process, cleared at UTC midnight. Its keys are accounts, a bounded set, times their counters, plus the shared ones and one per configured provider, plus the days each admin read that day, so it stays as small as the server's accounts and their reads.
 
-Admin lines are never capped: an admin route needs a signed-in admin, `./eigen` the server's shell and the setup link its one-time token, so no stranger can flood them.
+Admin lines are never capped: an admin route needs a signed-in admin, `./eigen` the server's shell and the setup link its one-time token, so no stranger can flood them. A read of this log is the one admin line written only once a reader a day for each day read ([Admins read one day at a time](#admins-read-one-day-at-a-time)).
 
 Accepted: like the rate limits, a restart in a flood allows one more cap's worth that day. Reopen if the log runs as more than one process.
 
@@ -74,22 +74,37 @@ A settings save is written as what it changed (`settingChanges`): each changed l
 
 ## Refusals that checked no secret write nothing
 
-better-auth's own rate limit answers 429 before any hook runs, the protocol failure limit refuses before a password is checked, a guest's code sent when none is on file checked nothing, and an SSO callback whose state could not be read checked nothing. None carries a new fact, and each would only fill a counter. A mail or DAV refusal past the failure limit is written even when no password could match, such as a deactivated account's, since it counts against the limit like a wrong one. A person's own sign-outs in Space's Signed-in browsers (one browser, the others or all), editing a name or photo, and reads are not in the rulings and write nothing; an admin's Sign out everywhere is an admin action and writes `user.signed-out`. Neither does the daily sweep of expired sessions, which is no one's action, nor `./eigen restore`, whose swap runs as root with Eigen stopped and would leave a day file the API cannot append to.
+better-auth's own rate limit answers 429 before any hook runs, the protocol failure limit refuses before a password is checked, a guest's code sent when none is on file checked nothing, and an SSO callback whose state could not be read checked nothing. None carries a new fact, and each would only fill a counter. A mail or DAV refusal past the failure limit is written even when no password could match, such as a deactivated account's, since it counts against the limit like a wrong one. A person's own sign-outs in Space's Signed-in browsers (one browser, the others or all), editing a name or photo, and reads are not in the rulings and write nothing, but for two reads an admin makes: a home archive's download and a read of this log; an admin's Sign out everywhere is an admin action and writes `user.signed-out`. Neither does the daily sweep of expired sessions, which is no one's action, nor `./eigen restore`, whose swap runs as root with Eigen stopped and would leave a day file the API cannot append to.
 
-## The sweep keeps 90 days
+## Admins read one day at a time
 
-`sweepSecurityLog` runs at boot and then every 24 hours (`registerScheduledJobs`) and deletes each day file more than 90 days before today, UTC, so every line stays at least 90 whole days. Other names in the folder stay. A server that was down for days catches up at its next boot. Days are UTC because `at` is UTC and the backup schedule is, so a day file holds exactly the lines whose `at` starts with its name.
+`GET /settings/security-log/:day` (`apps/api/src/routes/settings.ts`), for the owner and every admin, answers one UTC day, by the owner's ruling, so a busy day can't make one huge answer. The day must be a `YYYY-MM-DD` that names a day on the calendar (`isCalendarDay`), so no request names a path outside the folder and `2026-02-30` is refused rather than read as 2 March. It must also be today or a day the sweep keeps (`isKeptDay`): any other day is gone, due for the next sweep or still to come, and refusing them keeps the reads each reader has made that day, which `underCap` remembers, as few as the days kept. Both checks run before the read line is written. A kept day without a file is an empty day. `readSecurityLogDay` reads the file line by line and keeps at most the last 5,000 lines (`SECURITY_LOG_READ_MAX`), and `matched` says how many lines of the asked kind the day holds, so the page can say how much it left out. The optional `kind` filters before that bound, so a flood of failed sign-ins cannot push the admin lines out of reach; a read with a `kind` still scans the whole file, which an admin-only route can afford.
+
+The reader checks only that a line is a JSON object with a date `at` and a `kind` this version writes, and counts every other line in `skipped`: a torn line after a full disk, or a kind a newer version wrote before a restore. The rest is our own writer's shape, so the page shows a value it does not know, such as an action, a sign-in method or a refusal, as it was written instead of failing, and asks no name for a person field that holds no reference.
+
+A reader's first read of a day writes a `security-log.read` admin line with its reader and day, since what admins see here includes the owner's IP addresses and browsers. Later reads of that day by the same reader write nothing until the UTC day turns (`underCap` keeps them with its counters), since paging through the tabs reads the day again and again and would bury the lines that matter. The line is written after the guard and before the read, so a read of today holds it, and a refused read writes nothing. The answer's `failingSinceAt` is when this process's writes began to fail, cleared by the next one that lands; after a first read it says whether the log can be written now, and after a later one whether the last line landed. Admin's page reads a day once when it shows it, never on a refetch behind the admin's back, such as the event stream's reconnect, since a read can write a line ([§ The page reads a day only when it shows it](#the-page-reads-a-day-only-when-it-shows-it)).
+
+## The page reads a day only when it shows it
+
+Admin's Security log page (`apps/admin/src/routes/_auth.security-log.tsx`) is the owner's and every admin's, and its hook `useSecurityLogDay` marks the day static with no cache once it is off screen. An invalidation skips static data, so the event stream's refetch of every query after a reconnect reads nothing, a failed read is not tried again, and showing the day again, another tab included, reads it again. A row shows its time in UTC like the day, so the list never jumps across the admin's midnight; the open line shows both. A row names its people through the same lookup as the rest of Admin, so a deleted member's line still shows their name. A `?day=` that is no date on the calendar opens today; one the sweep no longer keeps shows the page's error.
+
+Accepted: the URL's `line` is the line's place in the answer, so on a cut day, whose answer moves as lines arrive, a kept link can open another line. A restart forgets who read what that day, so a reader's next read of a day writes a second line.
+
+## The sweep keeps the owner's number of days
+
+`sweepSecurityLog` runs at boot and then every 24 hours (`registerScheduledJobs`) and deletes each day file more than `security.logDays` days before today, UTC, so every line stays at least that many whole days. The owner sets it in Admin's Server settings, from 1 to 365, 90 by default ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#what-settingsjson-holds)). A save does not sweep: a lowered number deletes the older days at the next sweep, within a day. Other names in the folder stay. A server that was down for days catches up at its next boot. Days are UTC because `at` is UTC and the backup schedule is, so a day file holds exactly the lines whose `at` starts with its name.
+
+Accepted: a rollback to a version from before `security.logDays`, or a restore run by one, sweeps at that version's fixed 90 days, so with a higher number the older days are gone from `data/` and only the archives keep them. Reopen if owners keep more than 90 days and roll back.
 
 ## A restore brings back the archive's log
 
-The folder is in `SERVER_FILES`, so a server backup takes it as plain files, like the avatars ([BACKUP.md](BACKUP.md#a-server-archive-is-a-plain-tar-of-home-archives-manifest-last)), and every archive holds the 90 days before it for as long as the archive is kept. A restore swaps `data/` whole, so the log comes back as the archive holds it, and the days since stay in `data.pre-restore-<date>-<time>/server/security-log/` until the operator deletes them. The first boot after a restore sweeps the archive's days past 90 again. A per-home restore does not touch the log.
+The folder is in `SERVER_FILES`, so a server backup takes it as plain files, like the avatars ([BACKUP.md](BACKUP.md#a-server-archive-is-a-plain-tar-of-home-archives-manifest-last)), and every archive holds the days the log kept before it for as long as the archive is kept. A restore swaps `data/` whole, so the log comes back as the archive holds it, and the days since stay in `data.pre-restore-<date>-<time>/server/security-log/` until the operator deletes them. The first boot after a restore sweeps the archive's days past the archive's own `security.logDays` again, since `settings.json` comes back with it. A per-home restore does not touch the log.
 
 Accepted: anyone who runs code as the API's user can edit or delete the files. There is no hash chain and nothing leaves the box. Reopen with a forward to syslog.
 
 ## What we could add next
 
-- The owner and admins could read the log in Admin, one day per request, with the retention as a setting ([ROADMAP.md](ROADMAP.md))
-- A burst of failures against one account could alert the owner
+- A burst of failures against one account could alert the owner ([ROADMAP.md](ROADMAP.md))
 - The log could go to syslog off the box, against tampering
 - People could see their own sign-ins and changes
 

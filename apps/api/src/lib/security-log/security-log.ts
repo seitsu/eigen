@@ -15,10 +15,10 @@ import type {
     SettingChanges,
 } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
+import { getServerSettings } from '../config/server-settings';
 import type { User } from '../user';
 import { referenceOfUser } from '../user/references';
 
-export const SECURITY_LOG_DAYS = 90;
 // A full counter writes one cap-reached line, then none until the next UTC day.
 // Failures that name no account, shared by everyone of one way of signing in, such as mail or web passwords.
 export const UNKNOWN_ADDRESS_FAILURES_PER_DAY = 5000;
@@ -64,12 +64,13 @@ export function logAdmin(by: User | 'cli' | 'setup', change: SecurityLogAdminCha
     writeSecurityLog({ kind: 'admin', by: typeof by === 'string' ? by : referenceOfUser(by), ...change });
 }
 
-// Keeps the SECURITY_LOG_DAYS whole days before today, so every line stays at least that long. The archives keep
+// Keeps the owner's number of whole days before today, so every line stays at least that long. The archives keep
 // their own copies, so nothing is set aside first.
 export function sweepSecurityLog(): void {
     const dir = getServerDataPath(SERVER_FILES.securityLog);
     if (!fs.existsSync(dir)) return;
-    const oldest = new Date(Date.now() - SECURITY_LOG_DAYS * DAY_MS).toISOString().slice(0, 10);
+    const { logDays } = getServerSettings().security;
+    const oldest = new Date(Date.now() - logDays * DAY_MS).toISOString().slice(0, 10);
     for (const name of fs.readdirSync(dir)) {
         const day = DAY_FILE.exec(name)?.[1];
         if (day !== undefined && day < oldest) fs.rmSync(path.join(dir, name), { force: true });

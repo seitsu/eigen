@@ -10,6 +10,8 @@ import {
     LANDING_LINK_URL_MAX,
     LANDING_LINKS_MAX,
     QUOTA_MIN_MB,
+    SECURITY_LOG_DAYS_MAX,
+    SECURITY_LOG_DAYS_MIN,
 } from '@workspace/lib/constants/settings';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -246,6 +248,17 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 sharing: t.Optional(
                     t.Object({
                         publicLinks: t.Optional(t.Boolean()),
+                    }),
+                ),
+                security: t.Optional(
+                    t.Object({
+                        logDays: t.Optional(
+                            t.Integer({
+                                minimum: SECURITY_LOG_DAYS_MIN,
+                                maximum: SECURITY_LOG_DAYS_MAX,
+                                error: `Days to keep the security log must be a whole number from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
+                            }),
+                        ),
                     }),
                 ),
             }),

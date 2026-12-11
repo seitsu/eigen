@@ -52,6 +52,7 @@ const SETTINGS: ServerSettingsView = {
         },
     },
     sharing: { publicLinks: false },
+    security: { logDays: 90 },
 };
 let settings = SETTINGS;
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };

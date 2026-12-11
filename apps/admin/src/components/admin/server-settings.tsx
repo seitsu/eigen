@@ -1,6 +1,7 @@
 // The admin's Server settings page, in sections such as the organization's name, the sender of the server's mail,
-// the storage quotas and defaults, and the landing page's links. Its changes collect in drafts on a PageForm, and Save
-// writes the ones that changed in one save, which says once that the page saved, once every field is valid.
+// the storage quotas and defaults, how long the security log is kept, and the landing page's links. Its changes
+// collect in drafts on a PageForm, and Save writes the ones that changed in one save, which says once that the page
+// saved, once every field is valid.
 
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -9,6 +10,8 @@ import {
     LANDING_LINK_URL_MAX,
     LANDING_LINKS_MAX,
     QUOTA_MIN_MB,
+    SECURITY_LOG_DAYS_MAX,
+    SECURITY_LOG_DAYS_MIN,
 } from '@workspace/lib/constants/settings';
 import { useHomeDataLabel, useMailEnabled, usePublicConfig } from '@workspace/lib/public';
 import {
@@ -126,6 +129,10 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     const homeDataTooSmall = current.quotas.homeDataMaxMB < QUOTA_MIN_MB;
     const mountTooSmall = current.quotas.defaultMountMaxSizeMB < QUOTA_MIN_MB;
     const uploadOutOfRange = current.quotas.maxUploadSizeMB < 1 || current.quotas.maxUploadSizeMB > UPLOAD_CAP_MAX_MB;
+    const logDays = current.security.logDays;
+    // An emptied field reads as NaN, which is no whole number either.
+    const logDaysOutOfRange =
+        !Number.isInteger(logDays) || logDays < SECURITY_LOG_DAYS_MIN || logDays > SECURITY_LOG_DAYS_MAX;
 
     const invalid =
         !orgName.trim() ||
@@ -133,6 +140,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
         homeDataTooSmall ||
         mountTooSmall ||
         uploadOutOfRange ||
+        logDaysOutOfRange ||
         (current.defaults.mount.storageType === 's3' &&
             !isS3ConfigValid(current.defaults.mount.s3Config, settings.defaults.mount.s3Config)) ||
         (current.backups.upload.enabled && !isS3ConfigValid(current.backups.upload.s3, settings.backups.upload.s3));
@@ -364,6 +372,34 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
             <Separator />
 
             <SettingsSection
+                title="Security log"
+                description="Eigen deletes each day of the log once it is this many days old, at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
+            >
+                <div className="space-y-1.5">
+                    <Label htmlFor={`${fieldId}-log-days`}>Days to keep the security log</Label>
+                    <Input
+                        id={`${fieldId}-log-days`}
+                        type="number"
+                        min={SECURITY_LOG_DAYS_MIN}
+                        max={SECURITY_LOG_DAYS_MAX}
+                        value={Number.isNaN(logDays) ? '' : logDays}
+                        onChange={(e) =>
+                            setDraft((prev) => ({ ...prev, security: { logDays: e.target.valueAsNumber } }))
+                        }
+                        aria-invalid={logDaysOutOfRange || undefined}
+                        aria-describedby={logDaysOutOfRange ? `${fieldId}-log-days-error` : undefined}
+                    />
+                    {logDaysOutOfRange && (
+                        <FieldError id={`${fieldId}-log-days-error`}>
+                            A whole number of days, from {SECURITY_LOG_DAYS_MIN} to {SECURITY_LOG_DAYS_MAX}
+                        </FieldError>
+                    )}
+                </div>
+            </SettingsSection>
+
+            <Separator />
+
+            <SettingsSection
                 title="Email notifications"
                 description="Send email when a notification fires. Anyone with an account gets the in-app notification either way."
             >
@@ -481,6 +517,7 @@ function withDraft(settings: ServerSettings, draft: DeepPartial<ServerSettings>)
         notifications: {
             email: { ...settings.notifications.email, ...draft.notifications?.email },
         },
+        security: { ...settings.security, ...draft.security },
         landing: {
             links: draft.landing?.links ?? settings.landing.links,
             showInstall: draft.landing?.showInstall ?? settings.landing.showInstall,

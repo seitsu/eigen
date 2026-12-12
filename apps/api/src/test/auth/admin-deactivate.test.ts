@@ -98,13 +98,15 @@ describe('a deactivated account', () => {
         setDeactivatedAt(gil.id, new Date());
         const before = sessionsOf(gil.id);
         const ip = `198.51.100.${Math.floor(Math.random() * 250)}`;
-        const res = await verifyOtpAndSignIn(gil.email, await guestCode(gil.email, ip), ip);
+        const res = await verifyOtpAndSignIn(gil.email, await guestCode(gil.email, ip), { ip, browser: null });
         expect(res.status).toBe(403);
         expect((await res.json()).message).toBe(DEACTIVATED);
         expect(sessionsOf(gil.id)).toBe(before);
 
         setDeactivatedAt(gil.id, null);
-        expect((await verifyOtpAndSignIn(gil.email, await guestCode(gil.email, ip), ip)).status).toBe(200);
+        expect(
+            (await verifyOtpAndSignIn(gil.email, await guestCode(gil.email, ip), { ip, browser: null })).status,
+        ).toBe(200);
     });
 });
 
@@ -128,7 +130,7 @@ function appPasswordRows(userId: string): number {
 }
 
 function opensImap(email: string, password: string): Promise<boolean> {
-    return verifyProtocolAuth(email, password).then(
+    return verifyProtocolAuth(email, password, 'mail').then(
         () => true,
         () => false,
     );
@@ -184,7 +186,7 @@ describe('PUT /settings/user/:userId/active', () => {
         const kim = await createTestUser(address('kim'), PASSWORD, 'Kim');
         expect((await setActiveAs(admin.sessionToken, kim.id, false)).status).toBe(200);
         for (let i = 0; i < 10; i++) expect(await opensImap(kim.email, PASSWORD)).toBe(false);
-        await expect(verifyProtocolAuth(kim.email, PASSWORD)).rejects.toThrow('Too many failed');
+        await expect(verifyProtocolAuth(kim.email, PASSWORD, 'mail')).rejects.toThrow('Too many failed');
 
         expect((await setActiveAs(admin.sessionToken, kim.id, true)).status).toBe(200);
         expect(await opensImap(kim.email, PASSWORD)).toBe(true);

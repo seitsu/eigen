@@ -54,12 +54,11 @@ async function requireExistingHome(ownerId: string): Promise<void> {
     if (!(await getUserById(owner.id))) throw new ApiError(404, 'User not found');
 }
 
-// A home's owner as the security log names them: a member by id, a team as team_<id>. A route reads it before its
-// action, so a name no home can have is refused before anything happens, never after.
-function homeOwner(ownerId: string): Reference {
+// A home's owner as the security log names them: a member by id, a team as team_<id>. An archive's name may hold an
+// owner id that is no reference, and its line then names only the archive.
+function homeOwner(ownerId: string): { target?: Reference } {
     const parsed = parseReference(ownerId);
-    if (!parsed) throw new ApiError(400, 'Invalid ownerId');
-    return parsed.ref;
+    return parsed ? { target: parsed.ref } : {};
 }
 
 // The owner's home is the owner's alone, as their password is. Its archive holds their password hash and mount keys,
@@ -115,11 +114,14 @@ export const backupRouter = new Elysia({ name: 'backup' })
             await requireAdmin(user.id);
             await requireExistingHome(params.ownerId);
             await requireOwnerForArchive(user.id, params.ownerId);
-            const target = homeOwner(params.ownerId);
             const job = startBackupJob('backup', params.ownerId, user.id, (started, onProgress) =>
                 runHomeBackup(params.ownerId, started, onProgress),
             );
-            logAdmin(referenceOfUser(user), { action: 'home.backup-started', target, jobId: job.id });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.backup-started',
+                ...homeOwner(params.ownerId),
+                jobId: job.id,
+            });
             return { jobId: job.id };
         },
         { auth: true },
@@ -170,7 +172,6 @@ export const backupRouter = new Elysia({ name: 'backup' })
             // groups by the ownerId in it, and the bytes land under it.
             const parsed = parseBackupArtifactName(query.name);
             if (!parsed) throw new ApiError(400, 'The name parameter must be a backup artifact name');
-            const target = homeOwner(parsed.ownerId);
             const declared = Number(request.headers.get('content-length'));
             if (!Number.isSafeInteger(declared) || declared <= 0 || declared > BACKUP_UPLOAD_MAX_BYTES) {
                 throw new ApiError(
@@ -180,7 +181,11 @@ export const backupRouter = new Elysia({ name: 'backup' })
             }
             if (!request.body) throw new ApiError(400, 'Upload has no body');
             await landUpload(request.body, query.name, declared);
-            logAdmin(referenceOfUser(user), { action: 'home.archive-uploaded', target, archive: query.name });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.archive-uploaded',
+                ...homeOwner(parsed.ownerId),
+                archive: query.name,
+            });
             return { name: query.name };
         },
         { auth: true, parse: 'none', query: t.Object({ name: t.String() }) },
@@ -191,12 +196,15 @@ export const backupRouter = new Elysia({ name: 'backup' })
         async ({ params, user }): Promise<Response> => {
             await requireAdmin(user.id);
             const { artifactPath, ownerId } = resolveArtifact(params.name);
-            const target = homeOwner(ownerId);
             await requireOwnerForArchive(user.id, ownerId);
             const file = Bun.file(artifactPath);
             if (!(await file.exists())) throw new ApiError(404, 'Artifact not found');
             // A read, but it hands one admin a whole home, its password hash included.
-            logAdmin(referenceOfUser(user), { action: 'home.archive-downloaded', target, archive: params.name });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.archive-downloaded',
+                ...homeOwner(ownerId),
+                archive: params.name,
+            });
             return new Response(file.stream(), {
                 headers: {
                     'Content-Type': 'application/zstd',
@@ -214,11 +222,14 @@ export const backupRouter = new Elysia({ name: 'backup' })
         async ({ params, user }): Promise<{ success: boolean }> => {
             await requireAdmin(user.id);
             const { artifactPath, ownerId } = requireArtifact(params.name);
-            const target = homeOwner(ownerId);
             await requireOwnerForOwnersHome(user.id, ownerId);
             requireHomeSlotFree(ownerId);
             deleteArtifact(artifactPath);
-            logAdmin(referenceOfUser(user), { action: 'home.archive-deleted', target, archive: params.name });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.archive-deleted',
+                ...homeOwner(ownerId),
+                archive: params.name,
+            });
             return { success: true };
         },
         { auth: true },
@@ -249,11 +260,15 @@ export const backupRouter = new Elysia({ name: 'backup' })
             await requireOwnerForOwnersHome(user.id, ownerId);
             if (!fs.existsSync(artifactPath)) throw new ApiError(404, 'Artifact not found');
             await requireRestorableHome(body.ownerId);
-            const target = homeOwner(body.ownerId);
             const { jobId } = startRestoreJob(body.ownerId, user.id, params.name, (id, onProgress) =>
                 restoreHome(params.name, body.ownerId, id, onProgress),
             );
-            logAdmin(referenceOfUser(user), { action: 'home.restore-started', target, from: params.name, jobId });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.restore-started',
+                ...homeOwner(body.ownerId),
+                from: params.name,
+                jobId,
+            });
             return { jobId };
         },
         { auth: true, body: t.Object({ ownerId: t.String() }) },
@@ -267,9 +282,12 @@ export const backupRouter = new Elysia({ name: 'backup' })
             await requireOwnerForOwnersHome(user.id, params.ownerId);
             const { folder, homeDir } = await resolveSafetyCopy(params.ownerId, params.name);
             if (!fs.existsSync(folder)) throw new ApiError(404, 'Safety copy not found');
-            const target = homeOwner(params.ownerId);
             await withHomeSlot(params.ownerId, () => deleteSafetyCopy(folder, homeDir));
-            logAdmin(referenceOfUser(user), { action: 'home.safety-copy-deleted', target, copy: params.name });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.safety-copy-deleted',
+                ...homeOwner(params.ownerId),
+                copy: params.name,
+            });
             return { success: true };
         },
         { auth: true },
@@ -288,11 +306,15 @@ export const backupRouter = new Elysia({ name: 'backup' })
             const { folder, kind } = await resolveSafetyCopy(params.ownerId, params.name);
             if (kind !== 'pre-restore') throw new ApiError(400, 'Only a pre-restore copy can be restored');
             if (!fs.existsSync(folder)) throw new ApiError(404, 'Safety copy not found');
-            const target = homeOwner(params.ownerId);
             const { jobId } = startRestoreJob(params.ownerId, user.id, params.name, (id, onProgress) =>
                 restoreSafetyCopy(params.ownerId, params.name, id, onProgress),
             );
-            logAdmin(referenceOfUser(user), { action: 'home.restore-started', target, from: params.name, jobId });
+            logAdmin(referenceOfUser(user), {
+                action: 'home.restore-started',
+                ...homeOwner(params.ownerId),
+                from: params.name,
+                jobId,
+            });
             return { jobId };
         },
         { auth: true },

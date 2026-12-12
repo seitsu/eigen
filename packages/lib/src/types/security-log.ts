@@ -107,12 +107,13 @@ export type SecurityLogAdminChange =
     | { action: 'server.backup-started'; level: BackupLevel; reason: BackupReason; jobId: string }
     | { action: 'server.archive-deleted'; archive: string }
     | { action: 'server.archive-upload-started'; archive: string }
-    | { action: 'home.backup-started'; target: Reference; jobId: string }
-    | { action: 'home.archive-uploaded'; target: Reference; archive: string }
-    | { action: 'home.archive-downloaded'; target: Reference; archive: string }
-    | { action: 'home.archive-deleted'; target: Reference; archive: string }
-    | { action: 'home.restore-started'; target: Reference; from: string; jobId: string }
-    | { action: 'home.safety-copy-deleted'; target: Reference; copy: string }
+    // A home's `target` is missing when its owner id, such as the one in an archive's name, is no reference.
+    | { action: 'home.backup-started'; target?: Reference; jobId: string }
+    | { action: 'home.archive-uploaded'; target?: Reference; archive: string }
+    | { action: 'home.archive-downloaded'; target?: Reference; archive: string }
+    | { action: 'home.archive-deleted'; target?: Reference; archive: string }
+    | { action: 'home.restore-started'; target?: Reference; from: string; jobId: string }
+    | { action: 'home.safety-copy-deleted'; target?: Reference; copy: string }
     // A waitlist entry has no account yet to reference, so its address is stored.
     | { action: 'waitlist.accepted'; entryId: string; address: string }
     | { action: 'waitlist.invite-resent'; entryId: string; address: string }

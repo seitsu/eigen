@@ -554,22 +554,30 @@ describe('the security log of admin actions', () => {
         await as('PUT', '/settings/server', { guests: { openSignup: !openSignup } });
     });
 
-    test('an archive whose owner id names no home is refused before it is uploaded, downloaded or deleted', async () => {
-        const archive = homeArchive('nobody');
+    test('an archive whose owner id is no reference is uploaded, downloaded and deleted, logged without a target', async () => {
+        const archive = 'home-legacy-20260101-000000.tar.zst';
+        const { artifactPath } = artifacts.resolveArtifact(archive);
+        mkdirSync(dirname(artifactPath), { recursive: true });
+        writeFileSync(artifactPath, 'archive');
+        const before = securityLogLines().length;
         const landed = spyOn(artifacts, 'landUpload').mockResolvedValue();
-        const uploaded = await spied(landed, async () => {
-            const res = await authedRequest(owner.sessionToken, `/admin/backup/artifacts?name=${archive}`, {
+        const uploaded = await spied(landed, () =>
+            authedRequest(owner.sessionToken, `/admin/backup/artifacts?name=${archive}`, {
                 method: 'POST',
                 headers: { 'Content-Length': '7' },
                 body: 'archive',
-            });
-            expect(landed).not.toHaveBeenCalled();
-            return res;
-        });
-        expect(uploaded.status).toBe(400);
-        expect((await as('GET', `/admin/backup/artifacts/${archive}`)).status).toBe(400);
-        expect((await as('DELETE', `/admin/backup/artifacts/${archive}`)).status).toBe(400);
-        expect(existsSync(artifacts.resolveArtifact(archive).artifactPath)).toBe(true);
+            }),
+        );
+        expect(uploaded.status).toBe(200);
+        expect((await as('GET', `/admin/backup/artifacts/${archive}`)).status).toBe(200);
+        expect((await as('DELETE', `/admin/backup/artifacts/${archive}`)).status).toBe(200);
+        expect(existsSync(artifactPath)).toBe(false);
+        const by = owner.id;
+        expect(securityLogLinesSince(before, { archive })).toEqual([
+            { at: expect.any(String), kind: 'admin', by, action: 'home.archive-uploaded', archive },
+            { at: expect.any(String), kind: 'admin', by, action: 'home.archive-downloaded', archive },
+            { at: expect.any(String), kind: 'admin', by, action: 'home.archive-deleted', archive },
+        ]);
     });
 
     test('reactivating an account writes user.reactivated', async () => {

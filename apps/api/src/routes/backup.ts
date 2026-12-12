@@ -116,11 +116,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             const job = startBackupJob('backup', params.ownerId, user.id, (started, onProgress) =>
                 runHomeBackup(params.ownerId, started, onProgress),
             );
-            logAdmin(user, {
-                action: 'home.backup-started',
-                ...homeOwner(params.ownerId),
-                jobId: job.id,
-            });
+            logAdmin(user, { action: 'home.backup-started', ...homeOwner(params.ownerId), jobId: job.id });
             return { jobId: job.id };
         },
         { auth: true },
@@ -180,11 +176,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             }
             if (!request.body) throw new ApiError(400, 'Upload has no body');
             await landUpload(request.body, query.name, declared);
-            logAdmin(user, {
-                action: 'home.archive-uploaded',
-                ...homeOwner(parsed.ownerId),
-                archive: query.name,
-            });
+            logAdmin(user, { action: 'home.archive-uploaded', ...homeOwner(parsed.ownerId), archive: query.name });
             return { name: query.name };
         },
         { auth: true, parse: 'none', query: t.Object({ name: t.String() }) },
@@ -199,11 +191,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             const file = Bun.file(artifactPath);
             if (!(await file.exists())) throw new ApiError(404, 'Artifact not found');
             // A read, but it hands one admin a whole home, its password hash included.
-            logAdmin(user, {
-                action: 'home.archive-downloaded',
-                ...homeOwner(ownerId),
-                archive: params.name,
-            });
+            logAdmin(user, { action: 'home.archive-downloaded', ...homeOwner(ownerId), archive: params.name });
             return new Response(file.stream(), {
                 headers: {
                     'Content-Type': 'application/zstd',
@@ -224,11 +212,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             await requireOwnerForOwnersHome(user.id, ownerId);
             requireHomeSlotFree(ownerId);
             deleteArtifact(artifactPath);
-            logAdmin(user, {
-                action: 'home.archive-deleted',
-                ...homeOwner(ownerId),
-                archive: params.name,
-            });
+            logAdmin(user, { action: 'home.archive-deleted', ...homeOwner(ownerId), archive: params.name });
             return { success: true };
         },
         { auth: true },
@@ -262,12 +246,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             const { jobId } = startRestoreJob(body.ownerId, user.id, params.name, (id, onProgress) =>
                 restoreHome(params.name, body.ownerId, id, onProgress),
             );
-            logAdmin(user, {
-                action: 'home.restore-started',
-                ...homeOwner(body.ownerId),
-                from: params.name,
-                jobId,
-            });
+            logAdmin(user, { action: 'home.restore-started', ...homeOwner(body.ownerId), from: params.name, jobId });
             return { jobId };
         },
         { auth: true, body: t.Object({ ownerId: t.String() }) },
@@ -282,11 +261,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             const { folder, homeDir } = await resolveSafetyCopy(params.ownerId, params.name);
             if (!fs.existsSync(folder)) throw new ApiError(404, 'Safety copy not found');
             await withHomeSlot(params.ownerId, () => deleteSafetyCopy(folder, homeDir));
-            logAdmin(user, {
-                action: 'home.safety-copy-deleted',
-                ...homeOwner(params.ownerId),
-                copy: params.name,
-            });
+            logAdmin(user, { action: 'home.safety-copy-deleted', ...homeOwner(params.ownerId), copy: params.name });
             return { success: true };
         },
         { auth: true },
@@ -308,12 +283,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
             const { jobId } = startRestoreJob(params.ownerId, user.id, params.name, (id, onProgress) =>
                 restoreSafetyCopy(params.ownerId, params.name, id, onProgress),
             );
-            logAdmin(user, {
-                action: 'home.restore-started',
-                ...homeOwner(params.ownerId),
-                from: params.name,
-                jobId,
-            });
+            logAdmin(user, { action: 'home.restore-started', ...homeOwner(params.ownerId), from: params.name, jobId });
             return { jobId };
         },
         { auth: true },

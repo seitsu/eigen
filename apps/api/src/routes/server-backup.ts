@@ -27,12 +27,7 @@ export const serverBackupRouter = new Elysia({ name: 'server-backup' })
         async ({ body, user }): Promise<{ jobId: string }> => {
             await requireOwner(user.id);
             const job = await startServerBackup({ level: body.level, reason: 'manual', startedBy: user.id });
-            logAdmin(user, {
-                action: 'server.backup-started',
-                level: body.level,
-                reason: 'manual',
-                jobId: job.id,
-            });
+            logAdmin(user, { action: 'server.backup-started', level: body.level, reason: 'manual', jobId: job.id });
             return { jobId: job.id };
         },
         { auth: true, body: t.Object({ level: enumOf(BACKUP_LEVELS) }) },

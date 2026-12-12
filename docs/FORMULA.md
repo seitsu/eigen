@@ -126,7 +126,7 @@ Accepted: `Records.prune` forgets the rows of a column and keeps the column's em
 
 The n-th draw of a formula is a function of the seed, its sheet's id, its row, its column and n (`Recalc.draw`). No random stream runs from cell to cell, so a draw is the same in whatever order the cells compute, and every reader of one log of batches computes the same numbers itself. Nothing about a clock cell is sent between readers.
 
-A host calls `setClock` once per batch it applies, not for one it refuses, and stores the last clock with the snapshot, the saved copy of the whole workbook, to load with. `src/test/recalc/clock.test.ts` holds the law that every reader ends equal. The cost: a column of 10,000 `RAND()` is one compute of that column per batch on every reader ([SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine)).
+A host calls `setClock` once per batch it applies, not for one it refuses, and stores the last clock with the snapshot, the saved copy of the whole workbook, to load with. `src/test/recalc/clock.test.ts` holds the law that every reader ends equal. The cost: a column of 10,000 `RAND()` is one compute of that column per batch on every reader.
 
 ## The rows a sheet hides and filters are the host's to say
 
@@ -219,7 +219,7 @@ The cells of a workbook hold at most 2^26 characters of text together (`MOST_TEX
 
 The store keeps two sums. The host's text, typed or a kept formula's value, is the same on every reader (`Engine.hostText()`); the text a pass computed depends on when a reader computed. A host refuses a batch whose host text would pass the bound ([SHEETS.md](SHEETS.md#the-limits-are-checked-at-the-end-of-a-batch-and-a-write-may-pass-twice-a-limit-midway)), so every reader lands the same batches. A formula whose computed text would take both sums past the bound stores `#CALC!`.
 
-Accepted: past the bound, which formulas are `#CALC!` depends on the order texts were stored in, and a refused formula stays `#CALC!` until something it reads changes, where a fresh load computes it. Whether a batch lands never depends on it. Only a book of about 2^26 characters meets it ([SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine)).
+Accepted: past the bound, which formulas are `#CALC!` depends on the order texts were stored in, and a refused formula stays `#CALC!` until something it reads changes, where a fresh load computes it. Whether a batch lands never depends on it. Only a book of about 2^26 characters meets it.
 
 ## Excel's limits and bugs are not copied
 

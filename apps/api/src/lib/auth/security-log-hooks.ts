@@ -51,8 +51,8 @@ export const LOGGED_PATHS: ReadonlySet<string> = new Set([
 // The cookie of a sign-in that waits for its code; better-auth does not export the name.
 const TWO_FACTOR_COOKIE = 'two_factor';
 
-// A reason is a code, such as better-auth's `account not linked`, never free text a caller could choose. No address
-// fits, so a typed one never reaches the log.
+// A reason is a code, such as better-auth's `account not linked`. An SSO code the browser brought back can be a short
+// phrase of its own choosing, but no address fits, so a typed one never reaches the log.
 const REASON = /^[A-Za-z0-9_ -]{1,64}$/;
 
 export const securityLogHooks = {

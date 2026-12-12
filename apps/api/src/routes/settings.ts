@@ -1,7 +1,7 @@
 // The routes behind the Admin app's settings and users pages, such as the server settings, the test and harden of an S3
 // bucket, the server status, the list of users and guests with their roles and teams, a new member, a member's role, a
 // user's deletion, password reset or 2FA removal, signing a user out everywhere or deactivating them, and the mark that
-// lets a member sign in with SSO. Every route needs an admin or the owner.
+// lets a member sign in with SSO. Every route needs an admin or the owner, and each change goes into the security log.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -40,11 +40,13 @@ import { ApiError } from '../lib/core';
 import { kickImap } from '../lib/mail/dovecot';
 import { sendMailOrThrow, storedSender } from '../lib/mailer/mailer';
 import { renameOrganization } from '../lib/org';
+import { logAdmin, settingChanges } from '../lib/security-log/security-log';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
 import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
 import { allowSso, createMember, setMemberRole } from '../lib/user/member';
+import { referenceOfUser } from '../lib/user/references';
 import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
@@ -117,6 +119,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/server',
         async ({ body, user }): Promise<ServerSettingsSaved> => {
             await requireOwner(user.id);
+            const before = getServerSettings();
             const mount = body.defaults?.mount;
             const s3Config = mount?.s3Config && toS3Config(mount.s3Config, getS3Config());
             // New drives never default to a bucket the server can't reach, and no config is saved that doesn't connect.
@@ -141,6 +144,10 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 ...(mail && { mail }),
                 ...(backups && { backups }),
             });
+            const changed = settingChanges(before, getServerSettings());
+            if (Object.keys(changed).length > 0) {
+                logAdmin(user, { action: 'settings.changed', changed });
+            }
             return {
                 ...serverSettingsView(true),
                 ...(destination?.notice && { notice: destination.notice }),
@@ -261,7 +268,10 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/organization',
         async ({ body, user, request }): Promise<{ name: string }> => {
             await requireOwner(user.id);
-            return { name: await renameOrganization(body.name, request.headers) };
+            const from = getOrgName();
+            const name = await renameOrganization(body.name, request.headers);
+            logAdmin(user, { action: 'org.renamed', from, to: name });
+            return { name };
         },
         { body: t.Object({ name: t.String({ minLength: 1, maxLength: 100 }) }), auth: true },
     )
@@ -321,7 +331,14 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/users',
         async ({ body, user }): Promise<{ id: string }> => {
             await requireAdmin(user.id);
-            return { id: (await createMember(body)).id };
+            const created = await createMember(body);
+            logAdmin(user, {
+                action: 'user.created',
+                target: referenceOfUser(created),
+                role: body.role,
+                ssoOnly: body.password === undefined,
+            });
+            return { id: created.id };
         },
         {
             body: t.Object({
@@ -338,7 +355,12 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/users/sso-mark',
         async ({ body, user }): Promise<{ success: boolean }> => {
             await requireAdmin(user.id);
+            const marked = await Promise.all(body.userIds.map((id) => getUserById(id)));
             allowSso(body.userIds);
+            for (const member of marked) {
+                if (!member) continue;
+                logAdmin(user, { action: 'user.sso-allowed', target: referenceOfUser(member) });
+            }
             return { success: true };
         },
         { body: t.Object({ userIds: t.Array(t.String()) }), auth: true },
@@ -354,7 +376,8 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             if ((await getOrgRole(params.userId)) === 'owner') {
                 throw new ApiError(400, 'The server owner cannot be deleted');
             }
-            await deleteUserCompletely(params.userId);
+            const deleted = await deleteUserCompletely(params.userId);
+            logAdmin(user, { action: 'user.deleted', target: referenceOfUser(deleted) });
             return { success: true };
         },
         { auth: true },
@@ -370,6 +393,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 throw new ApiError(403, "Only the owner can change the owner's password");
             }
             await resetUserPassword(target, body.password);
+            logAdmin(user, { action: 'user.password-reset', target: referenceOfUser(target) });
             return { success: true };
         },
         { body: t.Object({ password: t.String() }), auth: true },
@@ -390,7 +414,9 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                     "An admin's or the owner's 2FA comes off only in Space with their own password, or on the server with ./eigen reset-2fa",
                 );
             }
-            removeTwoFactor(target, user);
+            if (removeTwoFactor(target, user)) {
+                logAdmin(user, { action: 'user.two-factor-removed', target: referenceOfUser(target) });
+            }
             return { success: true };
         },
         { auth: true },
@@ -410,6 +436,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             }
             await deleteSignIns(target.id);
             await kickImap(target);
+            logAdmin(user, { action: 'user.signed-out', target: referenceOfUser(target) });
             return { success: true };
         },
         { auth: true },
@@ -428,6 +455,8 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             await setUserActive(target.id, body.active);
             if (body.active) clearProtocolAuthFailures(target.email);
             else await kickImap(target);
+            const action = body.active ? 'user.reactivated' : 'user.deactivated';
+            logAdmin(user, { action, target: referenceOfUser(target) });
             return { success: true };
         },
         { body: t.Object({ active: t.Boolean() }), auth: true },
@@ -439,7 +468,14 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             await requireAdmin(user.id);
             const target = await getUserById(params.userId);
             if (!target) throw new ApiError(404, 'User not found');
-            await setMemberRole(target, body.role, body.password);
+            const from = await setMemberRole(target, body.role, body.password);
+            logAdmin(user, {
+                action: 'user.role-changed',
+                target: referenceOfUser(target),
+                from,
+                to: body.role,
+                passwordSet: body.password !== undefined,
+            });
             return { success: true };
         },
         {
@@ -462,7 +498,12 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         async ({ body, user }): Promise<S3HardenResult> => {
             await requireAdmin(user.id);
             const s3Config = toS3Config(body, await ownersSavedDefault(body.saved, user.id));
-            return hardenS3Bucket(s3Config, body.noncurrentDays);
+            const result = await hardenS3Bucket(s3Config, body.noncurrentDays);
+            if (result.applied.versioning || result.applied.lifecycle) {
+                const { bucket, endpoint } = s3Config;
+                logAdmin(user, { action: 'storage.s3-hardened', bucket, endpoint });
+            }
+            return result;
         },
         { body: t.Object({ ...s3HardenBody.properties, saved: savedDefaultBody }), auth: true },
     );

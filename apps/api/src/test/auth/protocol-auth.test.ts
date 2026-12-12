@@ -5,6 +5,7 @@ import { basicAuth } from '../dav-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { app, createTestGuest, createTestUser, extractSessionToken, getTestContext, present } from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 describe('Protocol Auth', () => {
     let ctx: TestContext;
@@ -73,8 +74,8 @@ describe('Protocol Auth', () => {
         });
     });
 
-    // An unknown address, a guest and a 2FA account's account password all answer as a wrong password does, at the
-    // cost of one password hash, so neither the answer nor its time tells them apart.
+    // An unknown address, a guest, a 2FA account's account password and a deactivated account all answer as a wrong
+    // password does, at the cost of one password hash, so neither the answer nor its time tells them apart.
     describe('every refusal looks the same', () => {
         async function twoFactorMember(): Promise<string> {
             const member = await freshMember();
@@ -98,11 +99,33 @@ describe('Protocol Auth', () => {
             }
         }
 
+        // A member with an app password, deactivated, on either of the passwords that opened their apps.
+        async function deactivatedMember(): Promise<{ email: string; appPassword: string }> {
+            const member = await freshMember();
+            const { key } = await auth.api.createApiKey({
+                body: { name: 'phone' },
+                headers: { cookie: `better-auth.session_token=${member.sessionToken}` },
+            });
+            setDeactivatedAt(member.id, new Date());
+            return { email: member.email, appPassword: key };
+        }
+
         const refusals: [string, () => Promise<[string, string]>][] = [
             ['an unknown address', async () => [`nobody-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123']],
             ['a guest address', async () => [(await createTestGuest('Protocol Guest')).email, 'testpassword123']],
             ['a 2FA account on its account password', async () => [await twoFactorMember(), 'testpassword123']],
             ['a wrong password', async () => [(await freshMember()).email, 'wrongpassword']],
+            [
+                'a deactivated account on its right password',
+                async () => [(await deactivatedMember()).email, 'testpassword123'],
+            ],
+            [
+                "a deactivated account's app password",
+                async () => {
+                    const { email, appPassword } = await deactivatedMember();
+                    return [email, appPassword];
+                },
+            ],
         ];
 
         for (const [name, credentials] of refusals) {

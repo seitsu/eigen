@@ -1,8 +1,9 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
 // servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
 // internal route. The password is an app password or, for an account without 2FA, the account password. A
-// guest's address is refused like an unknown one, and failed attempts are rate limited per email and per IP and
-// written to the security log. A client signs in on every request or login, so a credential that passed is remembered.
+// guest's or a deactivated account's address is refused like an unknown one, and failed attempts are rate limited per
+// email and per IP and written to the security log. A client signs in on every request or login, so a credential that
+// passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
@@ -64,8 +65,9 @@ export async function verifyProtocolAuth(
     ip?: string,
 ): Promise<User> {
     const found = await getUserByEmail(email);
-    // A guest signs in only with an emailed code, so here a guest's address is refused like an unknown one.
-    const user = isGuest(found) ? null : found;
+    // A guest signs in only with an emailed code, and a deactivated account nowhere, so here either is refused like an
+    // unknown address.
+    const user = isGuest(found) || found?.deactivatedAt ? null : found;
 
     // An app password goes before the failure limit: it is the only one a 2FA account has, so a stale client or a
     // flood must not lock it out, and its check is a cheap lookup.

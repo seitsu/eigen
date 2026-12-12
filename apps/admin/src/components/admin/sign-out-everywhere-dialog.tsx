@@ -1,6 +1,7 @@
 // Asks before an admin signs someone out everywhere, for a lost device or a person who left. A user's detail opens it
-// from its toolbar. It says what still lets the person back in, such as their password while 2FA is off, the login
-// system for one who may use SSO, or a code by email for a guest. For a deactivated member it says what this deletes.
+// from its Sign-in section. It says what still lets the person back in, such as their password while 2FA is off, the
+// login system for one who may use SSO, or a code by email for a guest. For a deactivated member it says what this
+// deletes.
 
 import { useSignOutEverywhere } from '@workspace/lib/admin';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -18,6 +19,7 @@ export function SignOutEverywhereDialog({ open, onOpenChange, user, guest }: Sig
     const signOutEverywhere = useSignOutEverywhere();
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title={`Sign out ${user.name} everywhere`}

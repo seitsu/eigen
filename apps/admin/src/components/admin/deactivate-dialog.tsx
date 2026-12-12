@@ -1,7 +1,7 @@
-// Asks before an admin deactivates someone who left, or reactivates them. A user's detail opens it from its toolbar.
-// Deactivate is red and names what stops, every sign-in and the connected mail apps, and what stays, the person's data
-// and the mail sent to them; for a guest, the code by email and what was shared with them. Reactivate says they sign
-// in again as before.
+// Asks before an admin deactivates someone who left, or reactivates them. A user's detail opens it from its danger
+// zone, or from its Deactivated row. Deactivate is red and names what stops, every sign-in and the connected mail apps,
+// and what stays, the person's data and the mail sent to them; for a guest, the code by email and what was shared with
+// them. Reactivate says they sign in again as before.
 
 import { useSetUserActive } from '@workspace/lib/admin';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -21,6 +21,7 @@ export function DeactivateDialog({ open, onOpenChange, user, guest, active }: De
     const verb = active ? 'Reactivate' : 'Deactivate';
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title={`${verb} ${user.name}`}
@@ -42,16 +43,18 @@ function ActiveText({ name, guest, active }: { name: string; guest?: boolean; ac
     if (guest) {
         return (
             <>
-                {bold} is signed out and can't sign in with a code by email until you reactivate them. What was shared
-                with them stays shared.
+                {bold} is signed out and can't sign in with a code by email until you reactivate them.
+                <span className="mt-2 block">What was shared with them stays shared.</span>
             </>
         );
     }
     return (
         <>
             {bold} is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app,
-            until you reactivate the account. Connected mail apps are disconnected. Their files, mail and calendars
-            stay, and mail sent to them still arrives.
+            until you reactivate the account. Connected mail apps are disconnected.
+            <span className="mt-2 block">
+                Their files, mail and calendars stay, and mail sent to them still arrives.
+            </span>
         </>
     );
 }

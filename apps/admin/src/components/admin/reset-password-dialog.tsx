@@ -1,4 +1,4 @@
-// The admin's dialog that gives a user a new password. A user's detail page opens it from its toolbar. It suggests a
+// The admin's dialog that gives a user a new password. A user's detail opens it from its Sign-in section. It suggests a
 // random password the admin may edit or copy, and its hook sets it on the server, which signs the user out everywhere
 // and ends their SSO sign-in until an admin allows it again.
 

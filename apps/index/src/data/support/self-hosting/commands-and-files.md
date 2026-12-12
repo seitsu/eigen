@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, commands, logs, status, files]
 related: [self-hosting/troubleshooting, self-hosting/update, self-hosting/back-up-and-restore]
 order: 110
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 Everything you do with Eigen on the server goes through `./eigen` in the install folder. `./eigen help` lists the commands, and `./eigen <command> --help` tells more about one.
@@ -56,9 +56,16 @@ When a step of `./eigen` fails, it shows the last lines of its output. The full 
 
 ## Security log
 
-Eigen writes every sign-in on the web, every failed sign-in of a mail, calendar, contacts or file app, every change people make to their own password, two-factor and app passwords, and the changes admins and `./eigen` make to accounts, teams, settings and backups, to one file per day in `data/server/security-log/`. A day runs from midnight to midnight UTC. Each line is one JSON object, with the IP address and the browser of a sign-in. A person is named by their account ID, a guest by their address. A failed sign-in with an address no account has keeps no address, because people sometimes type their password there.
+Eigen writes these to one file per day in `data/server/security-log/`:
 
-The log is there to find and look into misuse of an account, not to measure how people work. Eigen deletes a day once it is 90 days old. It checks when it starts and every 24 hours after, so a day can stay up to a day longer. Every backup holds the 90 days before it.
+- Sign-ins on the web: those that worked, those that failed, and those waiting for a two-factor code.
+- Refused sign-ins of a mail, calendar, contacts, or file app.
+- Changes people make to their own password, two-factor, and app passwords.
+- Changes admins and `./eigen` make to accounts, teams, settings, and backups.
+
+A day runs from midnight to midnight UTC. Each line is one JSON object, with the IP address and the browser of a sign-in. A person is named by their account ID, a guest by their address. A failed sign-in with an address no account has keeps no address, because people sometimes type their password there.
+
+The log is there to find and look into misuse of an account, not to measure how people work. Eigen deletes a day once it is more than 90 days old, so it keeps today and the 90 whole days before it. It checks when it starts and every 24 hours after, so a day can stay up to a day longer. Every backup holds the 90 days before it.
 
 To follow today's file:
 

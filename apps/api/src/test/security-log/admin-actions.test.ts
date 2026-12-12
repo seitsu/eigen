@@ -211,6 +211,11 @@ describe('the security log of admin actions', () => {
             const res = await as('DELETE', `/settings/user/${target.id}/sign-ins`);
             return { res, line: { action: 'user.signed-out', target: target.id } };
         },
+        'PUT /settings/user/:userId/active': async () => {
+            const target = await freshMember();
+            const res = await as('PUT', `/settings/user/${target.id}/active`, { active: false });
+            return { res, line: { action: 'user.deactivated', target: target.id } };
+        },
         'PUT /settings/user/:userId/role': async () => {
             const target = await freshMember();
             const res = await as('PUT', `/settings/user/${target.id}/role`, {
@@ -565,6 +570,16 @@ describe('the security log of admin actions', () => {
         expect((await as('GET', `/admin/backup/artifacts/${archive}`)).status).toBe(400);
         expect((await as('DELETE', `/admin/backup/artifacts/${archive}`)).status).toBe(400);
         expect(existsSync(artifacts.resolveArtifact(archive).artifactPath)).toBe(true);
+    });
+
+    test('reactivating an account writes user.reactivated', async () => {
+        const target = await freshMember();
+        await as('PUT', `/settings/user/${target.id}/active`, { active: false });
+        const before = securityLogLines().length;
+        expect((await as('PUT', `/settings/user/${target.id}/active`, { active: true })).status).toBe(200);
+        expect(securityLogLinesSince(before, { kind: 'admin', target: target.id })).toEqual([
+            { at: expect.any(String), kind: 'admin', by: owner.id, action: 'user.reactivated', target: target.id },
+        ]);
     });
 
     test("a deleted user's line keeps their reference", async () => {

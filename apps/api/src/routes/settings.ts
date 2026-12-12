@@ -455,6 +455,8 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             await setUserActive(target.id, body.active);
             if (body.active) clearProtocolAuthFailures(target.email);
             else await kickImap(target);
+            const action = body.active ? 'user.reactivated' : 'user.deactivated';
+            logAdmin(referenceOfUser(user), { action, target: referenceOfUser(target) });
             return { success: true };
         },
         { body: t.Object({ active: t.Boolean() }), auth: true },

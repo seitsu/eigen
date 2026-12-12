@@ -70,6 +70,8 @@ export type SecurityLogAdminChange =
     | { action: 'user.signed-out'; target: Reference }
     | { action: 'user.role-changed'; target: Reference; from: AssignableRole; to: AssignableRole; passwordSet: boolean }
     | { action: 'user.sso-allowed'; target: Reference }
+    | { action: 'user.deactivated'; target: Reference }
+    | { action: 'user.reactivated'; target: Reference }
     | { action: 'team.created'; target: Reference; name: string }
     | { action: 'team.renamed'; target: Reference; name: string }
     | { action: 'team.removed'; target: Reference }

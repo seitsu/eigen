@@ -107,7 +107,7 @@ describe('the security log', () => {
         expect(lines.at(-2)).toEqual({
             at: '2031-01-14T12:00:00.000Z',
             kind: 'cap-reached',
-            counted: 'protocol-failed',
+            counted: 'mail-failed',
             cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY,
         });
         expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', via: 'web', outcome: 'failed' });
@@ -120,7 +120,7 @@ describe('the security log', () => {
             writeSecurityLog(refusedUnnamed(method, method === 'sso' ? 'acme' : undefined));
         }
         const lines = securityLogLines('2031-01-23');
-        expect(lines.at(-5)).toMatchObject({ kind: 'cap-reached', counted: 'web-failed' });
+        expect(lines.at(-5)).toMatchObject({ kind: 'cap-reached', counted: 'web-password-failed' });
         expect(lines.slice(-4).map((line) => line['method'])).toEqual(['sso', 'guest-code', 'totp', 'backup-code']);
     });
 
@@ -135,14 +135,14 @@ describe('the security log', () => {
             {
                 at: expect.any(String),
                 kind: 'cap-reached',
-                counted: 'sso-failed',
+                counted: 'web-sso-failed',
                 provider: 'forged',
                 cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY,
             },
             {
                 at: expect.any(String),
                 kind: 'cap-reached',
-                counted: 'sso-failed',
+                counted: 'web-sso-failed',
                 cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY,
             },
         ]);
@@ -157,11 +157,17 @@ describe('the security log', () => {
         }
         const reached = securityLogLines('2031-01-15').filter((line) => line['kind'] === 'cap-reached');
         expect(reached).toEqual([
-            { at: expect.any(String), kind: 'cap-reached', counted: 'web-failed', who, cap: ACCOUNT_SIGN_INS_PER_DAY },
             {
                 at: expect.any(String),
                 kind: 'cap-reached',
-                counted: 'protocol-failed',
+                counted: 'web-password-failed',
+                who,
+                cap: ACCOUNT_SIGN_INS_PER_DAY,
+            },
+            {
+                at: expect.any(String),
+                kind: 'cap-reached',
+                counted: 'mail-failed',
                 who,
                 cap: ACCOUNT_SIGN_INS_PER_DAY,
             },
@@ -194,11 +200,41 @@ describe('the security log', () => {
         expect(lines.at(-2)).toEqual({
             at: '2031-01-22T12:00:00.000Z',
             kind: 'cap-reached',
-            counted: 'web-signed-in',
+            counted: 'web-password-ok',
             who: busy,
             cap: ACCOUNT_SIGN_INS_PER_DAY,
         });
         expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', outcome: 'ok', who: other });
+    });
+
+    test('a flood of password-right attempts on a 2FA account hides none of its real sign-ins', () => {
+        setSystemTime(new Date('2031-01-25T12:00:00Z'));
+        const who = member();
+        const line = { kind: 'sign-in', via: 'web', method: 'password', who, ip: '192.0.2.1', browser: null } as const;
+        for (let i = 0; i < ACCOUNT_SIGN_INS_PER_DAY + 10; i++) writeSecurityLog({ ...line, outcome: 'code-needed' });
+        writeSecurityLog(signedIn(who));
+        const lines = securityLogLines('2031-01-25');
+        expect(lines.at(-2)).toMatchObject({ kind: 'cap-reached', counted: 'web-password-code-needed', who });
+        expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', outcome: 'ok', who });
+    });
+
+    test("a flood of wrong passwords hides none of the account's wrong 2FA codes", () => {
+        setSystemTime(new Date('2031-01-26T12:00:00Z'));
+        const who = member();
+        for (let i = 0; i < ACCOUNT_SIGN_INS_PER_DAY + 10; i++) writeSecurityLog(failedWeb(who));
+        writeSecurityLog({
+            kind: 'sign-in',
+            via: 'web',
+            method: 'totp',
+            outcome: 'failed',
+            reason: 'INVALID_CODE',
+            who,
+            ip: '192.0.2.1',
+            browser: null,
+        });
+        const lines = securityLogLines('2031-01-26');
+        expect(lines.at(-2)).toMatchObject({ kind: 'cap-reached', counted: 'web-password-failed', who });
+        expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', method: 'totp', outcome: 'failed', who });
     });
 
     test("stops one account's own changes of one kind at the cap with one cap-reached line, and hides no other kind", () => {

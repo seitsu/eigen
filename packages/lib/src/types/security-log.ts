@@ -122,15 +122,11 @@ export type SecurityLogAdminChange =
 // `by` is a member, 'cli' for ./eigen on the server, or 'setup' for whoever holds the setup link.
 export type SecurityLogAdminAction = { kind: 'admin'; by: Reference | 'cli' | 'setup' } & SecurityLogAdminChange;
 
-// What a day's counter counts: failed sign-ins on the web or over mail and DAV, refused SSO callbacks, guests' codes
-// and 2FA codes, successful sign-ins, or one kind of own change.
-export type SecurityLogCounted =
-    | 'web-failed'
-    | 'protocol-failed'
-    | 'sso-failed'
-    | 'guest-failed'
-    | 'second-step-failed'
-    | 'web-signed-in'
+// What a day's counter counts: one way of signing in with one outcome, such as web-totp-failed or mail-failed, or one
+// kind of own change.
+type SecurityLogCounted =
+    | `web-${SignInMethod}-${SecurityLogSignIn['outcome']}`
+    | `${Exclude<SecurityLogSignIn['via'], 'web'>}-failed`
     | SecurityLogOwnChange['change'];
 
 // Written once when a day's counter is full, naming the account whose lines it counted. One without `who` is a counter

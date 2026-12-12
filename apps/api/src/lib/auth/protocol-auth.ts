@@ -6,6 +6,7 @@
 // passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
 import { ApiError } from '../core/errors';
 import { writeSecurityLog } from '../security-log/security-log';
@@ -88,22 +89,17 @@ export async function verifyProtocolAuth(
         return signedIn;
     }
     recordProtocolAuthFailure(email, ip);
-    writeSecurityLog({
-        kind: 'sign-in',
-        via,
-        outcome: 'failed',
-        reason: refusalOf(user, password),
-        who: user ? referenceOfUser(user) : undefined,
-        ip: ip ?? null,
-    });
+    writeSecurityLog({ kind: 'sign-in', via, outcome: 'failed', ...refusalOf(found, password), ip: ip ?? null });
     throw new ApiError(401, 'Unauthorized');
 }
 
-// What the address typed is never stored, so an address no account has reads only as no-account.
-function refusalOf(user: User | null, password: string): ProtocolRefusal {
-    if (!user) return 'no-account';
-    if (APP_PASSWORD_SHAPE.test(password)) return 'wrong-app-password';
-    return user.twoFactorEnabled ? 'app-password-needed' : 'wrong-password';
+// What the address typed is never stored, so an address no account has, or a guest's, reads only as no-account.
+function refusalOf(found: User | null, password: string): { reason: ProtocolRefusal; who?: Reference } {
+    if (!found || isGuest(found)) return { reason: 'no-account' };
+    const who = referenceOfUser(found);
+    if (found.deactivatedAt) return { reason: 'deactivated', who };
+    if (APP_PASSWORD_SHAPE.test(password)) return { reason: 'wrong-app-password', who };
+    return { reason: found.twoFactorEnabled ? 'app-password-needed' : 'wrong-password', who };
 }
 
 // A protocol client signs in on every poll, so no session is made. Every refusal spends one hash, so the time to

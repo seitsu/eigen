@@ -595,6 +595,16 @@ describe('Protocol Auth', () => {
             expect(securityLogText()).not.toContain(guest.email);
         });
 
+        test("a deactivated account's right password reads deactivated and names the account", async () => {
+            const member = await freshMember();
+            setDeactivatedAt(member.id, new Date());
+            const before = securityLogLines().length;
+            expect((await mailLogin(member.email, 'testpassword123', '198.51.100.28')).status).toBe(401);
+            expect(securityLogLinesSince(before, { ip: '198.51.100.28' })).toEqual([
+                expect.objectContaining({ via: 'mail', reason: 'deactivated', who: member.id }),
+            ]);
+        });
+
         test('the account password of a 2FA account reads app-password-needed', async () => {
             const member = await freshMember();
             const { getAuthDrizzleDb } = await import('../../lib/auth/auth');

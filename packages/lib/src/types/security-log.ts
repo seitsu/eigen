@@ -12,7 +12,12 @@ import type { Reference } from './owner';
 export type SecurityLogClient = { ip: string; browser: string | null };
 
 export type SignInMethod = 'password' | 'totp' | 'backup-code' | 'sso' | 'guest-code' | 'invite';
-export type ProtocolRefusal = 'no-account' | 'wrong-password' | 'wrong-app-password' | 'app-password-needed';
+export type ProtocolRefusal =
+    | 'no-account'
+    | 'deactivated'
+    | 'wrong-password'
+    | 'wrong-app-password'
+    | 'app-password-needed';
 
 type SecurityLogSignIn =
     | ({

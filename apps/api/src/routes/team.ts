@@ -100,7 +100,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             const changed = settingChanges(before, saved);
             if (Object.keys(changed).length > 0) {
                 const target = teamOwnerId(id);
-                logAdmin(referenceOfUser(user), { action: 'team.settings-changed', target, changed });
+                logAdmin(user, { action: 'team.settings-changed', target, changed });
             }
             return membersView(saved);
         },
@@ -129,7 +129,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             const before = getTeamAddress(id);
             const saved = await setTeamAddress(id, body);
             if (saved.address !== before.address || saved.internalOnly !== before.internalOnly) {
-                logAdmin(referenceOfUser(user), {
+                logAdmin(user, {
                     action: 'team.address-changed',
                     target: teamOwnerId(id),
                     from: before.address,
@@ -169,7 +169,7 @@ export const teamRouter = new Elysia({ name: 'team' })
                 ...body,
                 s3Config: body.s3Config && toS3Config(body.s3Config, undefined),
             });
-            logAdmin(referenceOfUser(user), {
+            logAdmin(user, {
                 action: 'team.mount-added',
                 target: teamOwnerId(team),
                 mountId: id,
@@ -204,7 +204,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             );
             const changed = settingChanges(before, updated);
             if (Object.keys(changed).length > 0) {
-                logAdmin(referenceOfUser(user), {
+                logAdmin(user, {
                     action: 'team.mount-changed',
                     target: teamOwnerId(id),
                     mountId: params.mountId,
@@ -244,7 +244,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             const s3Config = toS3Config(body, home.savedMount(params.mountId).s3Config);
             const result = await hardenS3Bucket(s3Config, body.noncurrentDays);
             if (result.applied.versioning || result.applied.lifecycle) {
-                logAdmin(referenceOfUser(user), {
+                logAdmin(user, {
                     action: 'storage.s3-hardened',
                     bucket: s3Config.bucket,
                     endpoint: s3Config.endpoint,
@@ -274,7 +274,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             if (!result) throw new ApiError(400, 'Failed to generate avatar thumbnail');
             await writeTeamAvatar(id, result.data);
             const target = teamOwnerId(id);
-            logAdmin(referenceOfUser(user), { action: 'team.avatar-changed', target, removed: false });
+            logAdmin(user, { action: 'team.avatar-changed', target, removed: false });
         },
         {
             body: t.Object({ file: t.File({ format: 'image/*' }) }),
@@ -290,7 +290,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
             await writeTeamAvatar(id, null);
             const target = teamOwnerId(id);
-            logAdmin(referenceOfUser(user), { action: 'team.avatar-changed', target, removed: true });
+            logAdmin(user, { action: 'team.avatar-changed', target, removed: true });
         },
         { auth: true },
     );

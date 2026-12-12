@@ -16,7 +16,6 @@ import { checkBackupDestination } from '../lib/backup/upload';
 import { startArchiveUpload } from '../lib/backup/upload-job';
 import { getServerSettings } from '../lib/config/server-settings';
 import { logAdmin } from '../lib/security-log/security-log';
-import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
 import { enumOf, s3ConfigBody, toS3Config } from './shared-schemas';
 
@@ -28,7 +27,7 @@ export const serverBackupRouter = new Elysia({ name: 'server-backup' })
         async ({ body, user }): Promise<{ jobId: string }> => {
             await requireOwner(user.id);
             const job = await startServerBackup({ level: body.level, reason: 'manual', startedBy: user.id });
-            logAdmin(referenceOfUser(user), {
+            logAdmin(user, {
                 action: 'server.backup-started',
                 level: body.level,
                 reason: 'manual',
@@ -53,7 +52,7 @@ export const serverBackupRouter = new Elysia({ name: 'server-backup' })
         async ({ params, user }): Promise<{ success: boolean }> => {
             await requireOwner(user.id);
             await deleteServerArchive(params.name);
-            logAdmin(referenceOfUser(user), { action: 'server.archive-deleted', archive: params.name });
+            logAdmin(user, { action: 'server.archive-deleted', archive: params.name });
             return { success: true };
         },
         { auth: true },
@@ -65,7 +64,7 @@ export const serverBackupRouter = new Elysia({ name: 'server-backup' })
             await requireOwner(user.id);
             const job = await startArchiveUpload(params.name, user.id);
             const archive = params.name;
-            logAdmin(referenceOfUser(user), { action: 'server.archive-upload-started', archive });
+            logAdmin(user, { action: 'server.archive-upload-started', archive });
             return { jobId: job.id };
         },
         { auth: true },

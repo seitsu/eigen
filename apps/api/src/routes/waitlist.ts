@@ -7,7 +7,6 @@ import { requireOwner } from '../lib/auth/access';
 import { ApiError } from '../lib/core/errors';
 import { sendMail } from '../lib/mailer/mailer';
 import { logAdmin } from '../lib/security-log/security-log';
-import { referenceOfUser } from '../lib/user/references';
 import {
     acceptWaitlistEntry,
     buildInviteEmail,
@@ -40,7 +39,7 @@ export const waitlistRouter = new Elysia({ name: 'waitlist' })
             const entry = await acceptWaitlistEntry(params.id);
             if (!entry) throw new ApiError(400, 'Entry cannot be accepted');
             const { id: entryId, email: address } = entry;
-            logAdmin(referenceOfUser(user), { action: 'waitlist.accepted', entryId, address });
+            logAdmin(user, { action: 'waitlist.accepted', entryId, address });
             sendMail(buildInviteEmail(entry)).catch(() => {});
             return { email: entry.email, inviteToken: entry.inviteToken };
         },
@@ -54,7 +53,7 @@ export const waitlistRouter = new Elysia({ name: 'waitlist' })
             requireWaitlistEnabled();
             const ok = await rejectWaitlistEntry(params.id);
             if (!ok) throw new ApiError(400, 'Entry cannot be rejected');
-            logAdmin(referenceOfUser(user), { action: 'waitlist.rejected', entryId: params.id });
+            logAdmin(user, { action: 'waitlist.rejected', entryId: params.id });
             return { success: true };
         },
         { auth: true },
@@ -68,7 +67,7 @@ export const waitlistRouter = new Elysia({ name: 'waitlist' })
             const entry = await resendWaitlistInvite(params.id);
             if (!entry) throw new ApiError(400, 'Entry is not in invited state');
             const { id: entryId, email: address } = entry;
-            logAdmin(referenceOfUser(user), { action: 'waitlist.invite-resent', entryId, address });
+            logAdmin(user, { action: 'waitlist.invite-resent', entryId, address });
             sendMail(buildInviteEmail(entry)).catch(() => {});
             return { email: entry.email, inviteToken: entry.inviteToken };
         },
@@ -81,7 +80,7 @@ export const waitlistRouter = new Elysia({ name: 'waitlist' })
             await requireOwner(user.id);
             requireWaitlistEnabled();
             await removeWaitlistEntry(params.id);
-            logAdmin(referenceOfUser(user), { action: 'waitlist.removed', entryId: params.id });
+            logAdmin(user, { action: 'waitlist.removed', entryId: params.id });
             return { success: true };
         },
         { auth: true },

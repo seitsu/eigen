@@ -1,7 +1,6 @@
 // The lines of the server's security log, one JSON object per line in a file per UTC day, such as a sign-in with its
 // outcome, a person's change to their own password, an admin's action or a cap that was reached. The API's writer
-// stores them, and the owner's reading of the log returns them. A person is always a reference, never an address
-// someone typed.
+// stores them, and no route reads them back. A person is always a reference, never an address someone typed.
 
 import type { AssignableRole } from './admin';
 import type { BackupLevel, BackupReason } from './backup';
@@ -121,7 +120,7 @@ export type SecurityLogAdminChange =
     | { action: 'waitlist.removed'; entryId: string };
 
 // `by` is a member, 'cli' for ./eigen on the server, or 'setup' for whoever holds the setup link.
-export type SecurityLogAdminAction = { kind: 'admin'; by: Reference | 'cli' | 'setup' } & SecurityLogAdminChange;
+type SecurityLogAdminAction = { kind: 'admin'; by: Reference | 'cli' | 'setup' } & SecurityLogAdminChange;
 
 // What a day's counter counts: one way of signing in with one outcome, such as web-totp-failed or mail-failed, or one
 // kind of own change.

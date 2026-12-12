@@ -16,7 +16,6 @@ import {
     removeSsoProvider,
 } from '../lib/auth/sso-providers';
 import { logAdmin } from '../lib/security-log/security-log';
-import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
 import type { TypesEqual } from './shared-schemas';
 
@@ -50,7 +49,7 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
             await requireOwner(user.id);
             const added = await addSsoProvider(body, request.headers);
             const { providerId, domain, issuer } = added;
-            logAdmin(referenceOfUser(user), { action: 'sso.provider-added', providerId, domain, issuer });
+            logAdmin(user, { action: 'sso.provider-added', providerId, domain, issuer });
             return added;
         },
         { auth: true, body: ssoProviderBody },
@@ -62,7 +61,7 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
             await requireOwner(user.id);
             const changed = await changeSsoClientSecret(params.providerId, body.clientSecret, request.headers);
             const { providerId, domain } = changed;
-            logAdmin(referenceOfUser(user), { action: 'sso.client-secret-changed', providerId, domain });
+            logAdmin(user, { action: 'sso.client-secret-changed', providerId, domain });
             return changed;
         },
         { auth: true, body: t.Object({ clientSecret }) },
@@ -73,7 +72,7 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
         async ({ params, user, request }): Promise<{ success: boolean }> => {
             await requireOwner(user.id);
             const { providerId, domain } = await removeSsoProvider(params.providerId, request.headers);
-            logAdmin(referenceOfUser(user), { action: 'sso.provider-removed', providerId, domain });
+            logAdmin(user, { action: 'sso.provider-removed', providerId, domain });
             return { success: true };
         },
         { auth: true },
@@ -95,7 +94,7 @@ export const ssoProvidersRouter = new Elysia({ name: 'sso-providers' })
             await requireOwner(user.id);
             const proven = await checkSsoDnsRecord(params.providerId);
             const { providerId, domain } = proven;
-            logAdmin(referenceOfUser(user), { action: 'sso.domain-proven', providerId, domain });
+            logAdmin(user, { action: 'sso.domain-proven', providerId, domain });
             return proven;
         },
         { auth: true },

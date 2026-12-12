@@ -9,13 +9,14 @@ import * as path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '@workspace/lib/guards';
 import type {
-    SecurityLogAdminAction,
     SecurityLogAdminChange,
     SecurityLogEvent,
     SecurityLogLine,
     SettingChanges,
 } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
+import type { User } from '../user';
+import { referenceOfUser } from '../user/references';
 
 export const SECURITY_LOG_DAYS = 90;
 // A full counter writes one cap-reached line, then none until the next UTC day.
@@ -59,8 +60,8 @@ export function writeSecurityLog(event: SecurityLogEvent): void {
 }
 
 // An action of an admin, the owner, ./eigen or the setup link's holder, once it went through.
-export function logAdmin(by: SecurityLogAdminAction['by'], change: SecurityLogAdminChange): void {
-    writeSecurityLog({ kind: 'admin', by, ...change });
+export function logAdmin(by: User | 'cli' | 'setup', change: SecurityLogAdminChange): void {
+    writeSecurityLog({ kind: 'admin', by: typeof by === 'string' ? by : referenceOfUser(by), ...change });
 }
 
 // Keeps the SECURITY_LOG_DAYS whole days before today, so every line stays at least that long. The archives keep
@@ -77,8 +78,18 @@ export function sweepSecurityLog(): void {
 
 // What a save changed, leaf by leaf as dot paths. Only a boolean, a number or a cleared value is kept, so no text, such
 // as a secret or a mail's body, reaches the log.
-export function settingChanges(before: unknown, after: unknown): SettingChanges {
-    return changedLeaves(before, after, '');
+export function settingChanges(before: unknown, after: unknown, at = ''): SettingChanges {
+    // A group set or cleared whole, such as a first S3 config, is listed leaf by leaf too.
+    if (isRecord(before) || isRecord(after)) {
+        const was = isRecord(before) ? before : {};
+        const is = isRecord(after) ? after : {};
+        const keys = new Set([...Object.keys(was), ...Object.keys(is)]);
+        const leaves = [...keys].map((key) => settingChanges(was[key], is[key], at ? `${at}.${key}` : key));
+        return Object.assign({}, ...leaves);
+    }
+    if (isDeepStrictEqual(before, after)) return {};
+    const value = after ?? null;
+    return { [at]: typeof value === 'boolean' || typeof value === 'number' || value === null ? value : 'changed' };
 }
 
 // The event while its counter has room, one cap-reached line in the slot after the last, then nothing.
@@ -108,20 +119,6 @@ function counterOf(event: SecurityLogEvent): Counter | null {
     // Only a configured provider is named, so the SSO counters stay as few as the providers.
     const provider = 'provider' in event ? event.provider : undefined;
     return { counted, provider, cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
-}
-
-function changedLeaves(before: unknown, after: unknown, at: string): SettingChanges {
-    // A group set or cleared whole, such as a first S3 config, is listed leaf by leaf too.
-    if (isRecord(before) || isRecord(after)) {
-        const was = isRecord(before) ? before : {};
-        const is = isRecord(after) ? after : {};
-        const keys = new Set([...Object.keys(was), ...Object.keys(is)]);
-        const leaves = [...keys].map((key) => changedLeaves(was[key], is[key], at ? `${at}.${key}` : key));
-        return Object.assign({}, ...leaves);
-    }
-    if (isDeepStrictEqual(before, after)) return {};
-    const value = after ?? null;
-    return { [at]: typeof value === 'boolean' || typeof value === 'number' || value === null ? value : 'changed' };
 }
 
 function bound(_key: string, value: unknown): unknown {

@@ -146,7 +146,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             });
             const changed = settingChanges(before, getServerSettings());
             if (Object.keys(changed).length > 0) {
-                logAdmin(referenceOfUser(user), { action: 'settings.changed', changed });
+                logAdmin(user, { action: 'settings.changed', changed });
             }
             return {
                 ...serverSettingsView(true),
@@ -270,7 +270,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             await requireOwner(user.id);
             const from = getOrgName();
             const name = await renameOrganization(body.name, request.headers);
-            logAdmin(referenceOfUser(user), { action: 'org.renamed', from, to: name });
+            logAdmin(user, { action: 'org.renamed', from, to: name });
             return { name };
         },
         { body: t.Object({ name: t.String({ minLength: 1, maxLength: 100 }) }), auth: true },
@@ -332,7 +332,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         async ({ body, user }): Promise<{ id: string }> => {
             await requireAdmin(user.id);
             const created = await createMember(body);
-            logAdmin(referenceOfUser(user), {
+            logAdmin(user, {
                 action: 'user.created',
                 target: referenceOfUser(created),
                 role: body.role,
@@ -359,7 +359,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             allowSso(body.userIds);
             for (const member of marked) {
                 if (!member) continue;
-                logAdmin(referenceOfUser(user), { action: 'user.sso-allowed', target: referenceOfUser(member) });
+                logAdmin(user, { action: 'user.sso-allowed', target: referenceOfUser(member) });
             }
             return { success: true };
         },
@@ -377,7 +377,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 throw new ApiError(400, 'The server owner cannot be deleted');
             }
             const deleted = await deleteUserCompletely(params.userId);
-            logAdmin(referenceOfUser(user), { action: 'user.deleted', target: referenceOfUser(deleted) });
+            logAdmin(user, { action: 'user.deleted', target: referenceOfUser(deleted) });
             return { success: true };
         },
         { auth: true },
@@ -393,7 +393,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 throw new ApiError(403, "Only the owner can change the owner's password");
             }
             await resetUserPassword(target, body.password);
-            logAdmin(referenceOfUser(user), { action: 'user.password-reset', target: referenceOfUser(target) });
+            logAdmin(user, { action: 'user.password-reset', target: referenceOfUser(target) });
             return { success: true };
         },
         { body: t.Object({ password: t.String() }), auth: true },
@@ -415,7 +415,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 );
             }
             if (removeTwoFactor(target, user)) {
-                logAdmin(referenceOfUser(user), { action: 'user.two-factor-removed', target: referenceOfUser(target) });
+                logAdmin(user, { action: 'user.two-factor-removed', target: referenceOfUser(target) });
             }
             return { success: true };
         },
@@ -436,7 +436,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             }
             await deleteSignIns(target.id);
             await kickImap(target);
-            logAdmin(referenceOfUser(user), { action: 'user.signed-out', target: referenceOfUser(target) });
+            logAdmin(user, { action: 'user.signed-out', target: referenceOfUser(target) });
             return { success: true };
         },
         { auth: true },
@@ -456,7 +456,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             if (body.active) clearProtocolAuthFailures(target.email);
             else await kickImap(target);
             const action = body.active ? 'user.reactivated' : 'user.deactivated';
-            logAdmin(referenceOfUser(user), { action, target: referenceOfUser(target) });
+            logAdmin(user, { action, target: referenceOfUser(target) });
             return { success: true };
         },
         { body: t.Object({ active: t.Boolean() }), auth: true },
@@ -469,7 +469,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const target = await getUserById(params.userId);
             if (!target) throw new ApiError(404, 'User not found');
             const from = await setMemberRole(target, body.role, body.password);
-            logAdmin(referenceOfUser(user), {
+            logAdmin(user, {
                 action: 'user.role-changed',
                 target: referenceOfUser(target),
                 from,
@@ -501,7 +501,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const result = await hardenS3Bucket(s3Config, body.noncurrentDays);
             if (result.applied.versioning || result.applied.lifecycle) {
                 const { bucket, endpoint } = s3Config;
-                logAdmin(referenceOfUser(user), { action: 'storage.s3-hardened', bucket, endpoint });
+                logAdmin(user, { action: 'storage.s3-hardened', bucket, endpoint });
             }
             return result;
         },

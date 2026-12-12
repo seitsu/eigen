@@ -644,6 +644,20 @@ describe('the security log of admin actions', () => {
         expect(settingChanges(before, before)).toEqual({});
     });
 
+    test('settingChanges lists a group set whole or cleared whole leaf by leaf', () => {
+        const s3 = { bucket: 'b', secretAccessKey: 'k', forcePathStyle: true };
+        expect(settingChanges({}, { s3 })).toEqual({
+            's3.bucket': 'changed',
+            's3.secretAccessKey': 'changed',
+            's3.forcePathStyle': true,
+        });
+        expect(settingChanges({ s3 }, {})).toEqual({
+            's3.bucket': null,
+            's3.secretAccessKey': null,
+            's3.forcePathStyle': null,
+        });
+    });
+
     test('never caps an admin line', () => {
         const day = '2031-02-02';
         setSystemTime(new Date(`${day}T12:00:00Z`));

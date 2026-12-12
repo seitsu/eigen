@@ -90,6 +90,13 @@ describe('the security log', () => {
         expect(securityLogText('2031-01-13').split('\n')).toHaveLength(3);
     });
 
+    test('cuts by characters, so a character above U+FFFF at the boundary stays whole', () => {
+        setSystemTime(new Date('2031-01-27T12:00:00Z'));
+        const smile = String.fromCodePoint(0x1f600);
+        writeSecurityLog(failedWeb(undefined, `${'a'.repeat(FIELD_MAX - 1)}${smile}${smile}`));
+        expect(securityLogLines('2031-01-27')[0]?.['browser']).toBe(`${'a'.repeat(FIELD_MAX - 1)}${smile}…`);
+    });
+
     test('removes line and paragraph separators and bidi controls, so no reader splits or reverses a line', () => {
         setSystemTime(new Date('2031-01-21T12:00:00Z'));
         const hidden = [0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069];

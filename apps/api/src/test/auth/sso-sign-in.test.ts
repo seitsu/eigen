@@ -602,6 +602,15 @@ describe('signing in through a login system', () => {
             expect(securityLogLinesSince(before, { provider: providerId })).toEqual([]);
         });
 
+        test('a code the login system refuses after an accepted state writes failed with the provider', async () => {
+            const signIn = await beginSignIn(providerId);
+            const before = securityLogLines().length;
+            expect(refusal(await returnWith(signIn, 'never-issued'))).toBe('invalid_provider');
+            expect(securityLogLinesSince(before, { provider: providerId })).toEqual([
+                expect.objectContaining({ method: 'sso', outcome: 'failed', reason: 'invalid_provider' }),
+            ]);
+        });
+
         // better-auth sends an `error` the browser brings back on before it checks the provider, so neither is trusted.
         describe('a code the browser brought back', () => {
             const ip = '198.51.100.61';
@@ -638,10 +647,10 @@ describe('signing in through a login system', () => {
                 for (const line of lines) expect(line).not.toHaveProperty('provider');
             });
 
-            test("reads other for a code that is not a login system's, Eigen's own included", async () => {
+            test('reads other for a code that is not shaped as one, such as an address or a long text', async () => {
                 const before = securityLogLines().length;
-                await comeBack(providerId, 'INVALID_EMAIL_OR_PASSWORD');
-                await comeBack(providerId, 'address_not_allowed');
+                await comeBack(providerId, 'someone@example.com');
+                await comeBack(providerId, 'x'.repeat(65));
                 const lines = securityLogLinesSince(before, { ip });
                 expect(lines.map((line) => line['reason'])).toEqual(['other', 'other']);
                 for (const line of lines) expect(line).not.toHaveProperty('provider');

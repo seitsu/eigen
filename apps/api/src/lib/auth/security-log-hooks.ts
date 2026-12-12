@@ -8,7 +8,6 @@ import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { isRecord } from '@workspace/lib/guards';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SecurityLogClient, SecurityLogEvent, SignInMethod } from '@workspace/lib/types/security-log';
-import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { writeSecurityLog } from '../security-log/security-log';
@@ -52,51 +51,9 @@ export const LOGGED_PATHS: ReadonlySet<string> = new Set([
 // The cookie of a sign-in that waits for its code; better-auth does not export the name.
 const TWO_FACTOR_COOKIE = 'two_factor';
 
-// An SSO callback refused before its provider and state were accepted checked no secret, so it is not logged.
-const UNCHECKED_CALLBACKS = new Set([
-    'invalid_state',
-    'invalid_provider',
-    'invalid_request',
-    'state_not_found',
-    'state_invalid',
-    'state_mismatch',
-]);
-
-// The codes a login system sends a refusal back with, by OAuth and OpenID Connect. The browser brings that code back
-// itself, so any other it brings is written as other.
-const LOGIN_SYSTEM_ERRORS: ReadonlySet<string> = new Set([
-    'access_denied',
-    'unauthorized_client',
-    'unsupported_response_type',
-    'invalid_scope',
-    'server_error',
-    'temporarily_unavailable',
-    'interaction_required',
-    'login_required',
-    'account_selection_required',
-    'consent_required',
-    'invalid_request_uri',
-    'invalid_request_object',
-    'request_not_supported',
-    'request_uri_not_supported',
-    'registration_not_supported',
-]);
-
-// The codes better-auth and Eigen refuse a checked callback with.
-const OWN_SSO_REFUSALS: ReadonlySet<string> = new Set([
-    'discovery_failed',
-    'SSO_PROVIDER_CHANGED',
-    'account not linked',
-    'unable to link account',
-    'unable to update account',
-    'signup disabled',
-    'unable to create user',
-    'unable to create session',
-    ...Object.values(SSO_REFUSALS),
-]);
-
-// A reason is a code, never free text a caller could choose.
-const REASON = /^[A-Za-z0-9_-]{1,64}$/;
+// A reason is a code, such as better-auth's `account not linked`, never free text a caller could choose. No address
+// fits, so a typed one never reaches the log.
+const REASON = /^[A-Za-z0-9_ -]{1,64}$/;
 
 export const securityLogHooks = {
     id: 'eigen-security-log',
@@ -180,7 +137,7 @@ async function ssoCallback(ctx: HookContext, client: SecurityLogClient): Promise
     const signedIn = newSession ? await getUserById(newSession.user.id) : null;
     const location = isAPIError(returned) ? new Headers(returned.headers).get('location') : null;
     const code = location && URL.parse(location)?.searchParams.get('error');
-    if (!signedIn && (!code || UNCHECKED_CALLBACKS.has(code))) return null;
+    if (!signedIn && (!code || failedStateParse(code))) return null;
     // better-auth sends a code the browser brought on before it checks the provider, so that line names none.
     const brought = Boolean(ctx.query?.['error']);
     const configured = brought
@@ -197,8 +154,12 @@ async function ssoCallback(ctx: HookContext, client: SecurityLogClient): Promise
         ...client,
     } as const;
     if (signedIn) return { ...line, outcome: 'ok', who: referenceOfUser(signedIn) };
-    const known = brought ? LOGIN_SYSTEM_ERRORS : OWN_SSO_REFUSALS;
-    return { ...line, outcome: 'failed', reason: code && known.has(code) ? code : 'other' };
+    return { ...line, outcome: 'failed', reason: asReason(code) };
+}
+
+// better-auth reads the state before anything else, and a state it could not read checked no secret.
+function failedStateParse(code: string): boolean {
+    return code.startsWith('state_') || code === 'invalid_state' || code === 'internal_server_error';
 }
 
 // Only a change that went through. A backup code, or a 2FA code with 2FA already on, changes nothing.
@@ -263,6 +224,9 @@ async function teamChange(ctx: HookContext): Promise<SecurityLogEvent | null> {
 
 // better-auth's error code, such as INVALID_EMAIL_OR_PASSWORD.
 function reasonOf(refusal: unknown): string {
-    const code = isAPIError(refusal) ? refusal.body?.code : undefined;
+    return asReason(isAPIError(refusal) ? refusal.body?.code : undefined);
+}
+
+function asReason(code: string | null | undefined): string {
     return code && REASON.test(code) ? code : 'other';
 }
